@@ -31,14 +31,13 @@ function niceTable($minHour, $maxHour, $day)
     return true;
 }
 
-// Nice table for one day and a subset of the rooms (at most 5 of them).
-function niceTableForRooms($minHour, $maxHour, $day, $rooms)
+// Fetch the events of one day for the given rooms and merge consecutive
+// identical entries (same text and color) into rowspan "fused" cells.
+function fetchDayEvents($minHour, $maxHour, $day, $rooms)
 {
-    global $prefix; 
+    global $prefix;
     global $sqlConnection;
 
-    tableHeader($day, $rooms);
-    
     $events = array();
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
     {
@@ -54,10 +53,6 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             if ($query && mysqli_num_rows($query) > 0) $query_result = mysqli_fetch_array($query);
             $evt->eventText = ($query_result) ? $query_result["event"] : "";
             $evt->color = ($query_result && $query_result["color"]) ? $query_result["color"] : DEFAULT_EVENT_COLOR;
-
-            // bet on lazy evaluation !
-
-            $evt->sameAsPrevious = ($hour > $minHour && $events[$hour - 1][$salle->roomId]) ? true : false;
             $evt->rowspan = 1; // calculate this later
             $evt->overriden = false;
             $events[$hour][$salle->roomId] = $evt;
@@ -84,7 +79,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             }
             else
             {
-                if ($events[$hour - $curSpan][$salle->roomId]) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
+                if (!empty($events[$hour - $curSpan][$salle->roomId])) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
                 $curText = $events[$hour][$salle->roomId]->eventText;
                 $curColor = $events[$hour][$salle->roomId]->color;
                 $curSpan = 1;
@@ -93,8 +88,21 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             $hour++;
         }
 
-        if ($events[$hour - $curSpan][$salle->roomId]) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
+        if (!empty($events[$hour - $curSpan][$salle->roomId])) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
     }
+
+    return $events;
+}
+
+// Nice table for one day and a subset of the rooms (at most 5 of them).
+function niceTableForRooms($minHour, $maxHour, $day, $rooms)
+{
+    global $prefix; 
+    global $sqlConnection;
+
+    tableHeader($day, $rooms);
+
+    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms);
 
     // display events
 
@@ -154,14 +162,16 @@ function editTable($minHour, $maxHour, $day)
 // admin table for one day and a subset of the rooms (at most 5 of them)
 function editTableForRooms($minHour, $maxHour, $day, $rooms)
 {
-    global $prefix; 
-    global $sqlConnection;
     global $userInfo;
 
     $currentTime = strtotime("now");
 
     tableHeader($day, $rooms);
-    
+
+    // Same fused cells as the preview: consecutive identical entries (same
+    // text and color) are merged into a single rowspan cell.
+    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms);
+
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
     {
         $curtime = $day + $hour * 3600;
@@ -179,34 +189,35 @@ function editTableForRooms($minHour, $maxHour, $day, $rooms)
 
         foreach($rooms as $salle)
         {
-            $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_reserv WHERE `date` = " . $curtime . " AND `room` = '" . $salle->roomId . "'");
-            $cell_content = "";
-            $cell_color = DEFAULT_EVENT_COLOR;
-            if ($query && mysqli_num_rows($query) > 0)
+            $evt = $events[$hour][$salle->roomId];
+            if ($evt->overriden == false) // fused cells only appear once, at their first row
             {
-                $data = mysqli_fetch_array($query);
-                $cell_content = $data["event"];
-                if ($data["color"]) $cell_color = $data["color"];
-            }
+                $editable = $userInfo->canWrite($salle->roomId) && $curtime >= $currentTime;
+                if ($editable)
+                {
+                    // Editable cell: no textarea is rendered here. The editor
+                    // popup is opened by mouse interaction (see editorScript());
+                    // the form fields are only created upon submission.
+                    // data-dates lists every hour covered by this (possibly
+                    // fused) cell, so that submitting the editor updates the
+                    // whole entry.
+                    $dates = array();
+                    for ($h = $hour; $h < $hour + $evt->rowspan && $h <= $maxHour; $h++)
+                        $dates[] = $day + $h * 3600;
+                    insertColumn(($evt->eventText != "")?"background-color:" . $evt->color . ";":"", $evt->rowspan,
+                        ' class="editcell" data-dates="' . implode(",", $dates) . '" data-room="' . $salle->roomId . '"'
+                        . ' data-text="' . htmlspecialchars(stripslashes($evt->eventText), ENT_QUOTES) . '"'
+                        . ' data-color="' . $evt->color . '"');
+                    echo (($evt->eventText != "")?stripslashes($evt->eventText):"");
+                }
+                else
+                {
+                    insertColumn(($evt->eventText != "")?"background-color:" . $evt->color . " !important;":"", $evt->rowspan);
+                    echo (($evt->eventText != "")?stripslashes($evt->eventText):"");
+                }
 
-            if($userInfo->canWrite($salle->roomId) && $curtime >= $currentTime)
-            {
-                // Editable cell: no textarea is rendered here. The editor
-                // popup is opened by mouse interaction (see editorScript());
-                // the form fields are only created upon submission.
-                insertColumn(($cell_content != "")?"background-color:" . $cell_color . ";":"", "",
-                    ' class="editcell" data-date="' . $curtime . '" data-room="' . $salle->roomId . '"'
-                    . ' data-text="' . htmlspecialchars(stripslashes($cell_content), ENT_QUOTES) . '"'
-                    . ' data-color="' . $cell_color . '"');
-                echo (($cell_content != "")?stripslashes($cell_content):"");
+                endColumn();
             }
-            else
-            {
-                insertColumn(($cell_content != "")?"background-color:" . $cell_color . " !important;":"");
-                echo (($cell_content != "")?stripslashes($cell_content):"");
-            }
-
-            endColumn();
         }
 
         endRow();
@@ -618,9 +629,13 @@ $('#modif').on('submit', function() {
         var text = ed.ta.val();
         var color = ed.color.val() || '<?php echo DEFAULT_EVENT_COLOR; ?>';
         for (var c = 0; c < ed.cells.length; c++) {
-            var key = $(ed.cells[c]).data('date') + '_' + $(ed.cells[c]).data('room');
-            $('<input>').attr({ type: 'hidden', name: key, value: text }).appendTo('#modif');
-            $('<input>').attr({ type: 'hidden', name: key + '_color', value: color }).appendTo('#modif');
+            // a fused cell covers several hours: data-dates lists them all
+            var dates = String($(ed.cells[c]).data('dates')).split(',');
+            for (var d = 0; d < dates.length; d++) {
+                var key = dates[d] + '_' + $(ed.cells[c]).data('room');
+                $('<input>').attr({ type: 'hidden', name: key, value: text }).appendTo('#modif');
+                $('<input>').attr({ type: 'hidden', name: key + '_color', value: color }).appendTo('#modif');
+            }
         }
         ed.popup.remove();
     }
@@ -1303,6 +1318,8 @@ td.editcell:hover {
 }
 
 td.editcell.sel {
+    background-color: #337ab7 !important;
+    color: #fff;
     outline: 3px solid #337ab7;
     outline-offset: -3px;
 }
