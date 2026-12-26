@@ -570,7 +570,7 @@ function openEditor(cells) {
     var popup = $('<div class="cell-editor"></div>');
     var ta = $('<textarea class="form-control"></textarea>').val(first.data('text') || '');
     var color = $('<input type="text" class="form-control color-field" maxlength="7" />')
-                    .val(first.data('color') || '#33CC66');
+                    .val(first.data('color') || '<?php echo DEFAULT_EVENT_COLOR; ?>');
     popup.append(ta).append(color);
     $('body').append(popup);
     var offset = first.offset();
@@ -616,7 +616,7 @@ $('#modif').on('submit', function() {
     for (var e = 0; e < cellEditors.length; e++) {
         var ed = cellEditors[e];
         var text = ed.ta.val();
-        var color = ed.color.val() || '#33CC66';
+        var color = ed.color.val() || '<?php echo DEFAULT_EVENT_COLOR; ?>';
         for (var c = 0; c < ed.cells.length; c++) {
             var key = $(ed.cells[c]).data('date') + '_' + $(ed.cells[c]).data('room');
             $('<input>').attr({ type: 'hidden', name: key, value: text }).appendTo('#modif');

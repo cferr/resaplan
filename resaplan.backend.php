@@ -526,7 +526,7 @@ function install()
             `date` bigint NOT NULL,
             `room` int DEFAULT NULL,
             `event` text,
-            `color` varchar(7) NOT NULL DEFAULT '#33CC66',
+            `color` varchar(7) NOT NULL DEFAULT '" . DEFAULT_EVENT_COLOR . "',
             PRIMARY KEY (`num`)
             ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }
