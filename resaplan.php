@@ -1,6 +1,6 @@
 <?php
 //     Résaplan - manage sports buildings on weekends
-//     Copyright (C) 2011-2017 Corentin Ferry
+//     Copyright (C) 2011-2026 Corentin Ferry
 // 
 //     This program is free software: you can redistribute it and/or modify
 //     it under the terms of the GNU General Public License as published by
@@ -40,6 +40,9 @@ $minHour = 8;
 $maxHour = 20;
 
 $sqlConnection = mysqli_connect($db_host, $db_username, $db_password) or die("Error connecting to database");
+// Since PHP 8.1 mysqli throws exceptions on errors by default; restore the
+// classic "return false" behavior this code relies on for its error handling.
+mysqli_report(MYSQLI_REPORT_OFF);
 mysqli_select_db($sqlConnection, $db_name) or die("Cannot select database"); //mysqli_error($sqlConnection));
 
 if($perform_install_new_db) {
