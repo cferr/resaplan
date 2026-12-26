@@ -179,7 +179,7 @@ function listRooms()
 function getPrintTable()
 {
     global $mode;
-    if($_SESSION["user"] == NULL && $mode != view)
+    if(($_SESSION["user"] ?? NULL) == NULL && $mode != view)
         return false;
     return true;
 }
@@ -212,7 +212,7 @@ function handlePostEvents()
     
     $retval = SUCCESS;
     
-    switch(actionFromString($_POST["action"]))
+    switch(actionFromString($_POST["action"] ?? NULL))
     {
         case editentry:
             foreach($_POST as $key => $value)
@@ -222,7 +222,7 @@ function handlePostEvents()
                     $valsplit = explode("_", $key, 2);
                     $date = $valsplit[0];
                     $curDate = strtotime("now");
-                    $salle = str_replace("_", " ", $valsplit[1]);
+                    $salle = str_replace("_", " ", ($valsplit[1] ?? ""));
                     $query = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_reserv` WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval = ERROR_MYSQLI;
                     if($userInfo->canWrite($salle) && $curDate <= $date)
                     {
@@ -248,10 +248,10 @@ function handlePostEvents()
             }
             break;
         case selfpasswd:
-            $oldPasswd = $_POST["oldpass"];
+            $oldPasswd = ($_POST["oldpass"] ?? "");
             $hashdOldPasswd = hashPassword($oldPasswd, base64_decode($userInfo->salt));
             
-            $newPasswd = $_POST["newpass"];
+            $newPasswd = ($_POST["newpass"] ?? "");
             if($newPasswd == "") {
                 $retval = ERROR_EMPTYPASSWORD;
                 break;
@@ -275,28 +275,28 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["usered_num"])) {
+            if(!is_numeric($_POST["usered_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
             $num = intval($_POST["usered_num"]);
             
-            $setFriendlyName = ($_POST["usered_friendlyName"] != "");
-            $friendlyName = addslashes($_POST["usered_friendlyName"]);
+            $setFriendlyName = (($_POST["usered_friendlyName"] ?? "") != "");
+            $friendlyName = addslashes($_POST["usered_friendlyName"] ?? "");
             
-            $setPassword = ($_POST["usered_password"] != "");
+            $setPassword = (($_POST["usered_password"] ?? "") != "");
             $salt = "";
             if($setPassword)
                 $salt = openssl_random_pseudo_bytes(32);
-            if($setPassword && $_POST["usered_password"] == "") {
+            if($setPassword && ($_POST["usered_password"] ?? "") == "") {
                 $retval = ERROR_EMPTYPASSWORD;
                 break;
             }
             
-            $password = hashPassword($_POST["usered_password"], $salt);
+            $password = hashPassword($_POST["usered_password"] ?? "", $salt);
             
-            $setUserName = ($_POST["usered_user"] != "");
-            $userName = addslashes($_POST["usered_user"]);
+            $setUserName = (($_POST["usered_user"] ?? "") != "");
+            $userName = addslashes($_POST["usered_user"] ?? "");
             
             if($setUserName) {
                 $query = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_users` WHERE `user` = '" . $userName . "'");
@@ -308,7 +308,7 @@ function handlePostEvents()
             }
             
             $setAdmin = true;
-            $admin = ($_POST["usered_isAdmin"] != NULL);
+            $admin = (($_POST["usered_isAdmin"] ?? NULL) != NULL);
             if($userInfo->userId == $num && !$admin) {
                 $retval = ERROR_NOADMINLEAVE;
                 break;
@@ -340,11 +340,11 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["del_num"])) {
+            if(!is_numeric($_POST["del_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
-            $num = intval($_POST["del_num"]);
+            $num = intval($_POST["del_num"] ?? NULL);
             
             if($userInfo->userId == $num) {
                 $retval = ERROR_NOADMINLEAVE;
@@ -362,13 +362,13 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["ed_num"])) {
+            if(!is_numeric($_POST["ed_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
-            $num = intval($_POST["ed_num"]);
-            $setFriendlyName = ($_POST["ed_friendlyName"] != "");
-            $friendlyName = addslashes($_POST["ed_friendlyName"]);
+            $num = intval($_POST["ed_num"] ?? NULL);
+            $setFriendlyName = (($_POST["ed_friendlyName"] ?? "") != "");
+            $friendlyName = addslashes($_POST["ed_friendlyName"] ?? "");
             if($num > 0 && $setFriendlyName) {
                 $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_rooms` SET `friendlyName` = '" . $friendlyName . "' WHERE num='" . $num . "'") or $retval = ERROR_MYSQLI;
             } else if($num == -1 && $setFriendlyName) {
@@ -381,7 +381,7 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            $num = intval($_POST["del_num"]);
+            $num = intval($_POST["del_num"] ?? NULL);
             if($num > 0) {
                 $query = mysqli_query($sqlConnection, "DELETE FROM `" . $prefix . "_rooms` WHERE num='" . $num . "'") or $retval = ERROR_MYSQLI;
                 $query = mysqli_query($sqlConnection, "DELETE FROM `" . $prefix . "_roomManagers` WHERE `roomId`='" . $num . "'") or $retval = ERROR_MYSQLI;
@@ -409,7 +409,7 @@ function handlePostEvents()
                     $roomId = intval($splitted[1]);
                     
                     // Then it's OK, we can check
-                    if($_POST[$input_name] != NULL)
+                    if(($_POST[$input_name] ?? NULL) != NULL)
                     {
                         // Grant
                         $isExisting = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_roomManagers` WHERE `userId`='".$userId."' AND `roomId`='".$roomId."'");

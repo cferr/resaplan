@@ -302,7 +302,7 @@ function successMessage($code)
 <div class="col-sm-12">
 <div class="alert alert-success alert-dismissable">
 <a href="#" class="close" data-dismiss="alert" aria-label="close">&times;</a>
-<p class="bg-success"><span class="glyphicon glyphicon-info-sign"></span> <?php echo errorString($err); ?></p>
+<p class="bg-success"><span class="glyphicon glyphicon-info-sign"></span> <?php echo errorString($code); ?></p>
 </div>
 </div>
 <?php

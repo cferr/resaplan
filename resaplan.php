@@ -22,12 +22,12 @@ require("resaplan.frontend.php");
 
 /****** MAIN SCRIPT ******/
 
-if($_COOKIE || $_POST["user"])
+if($_COOKIE || ($_POST["user"] ?? NULL))
     session_start();
 
 // The week offset, user-specified : which week do they want to get ?
-$userOffset = intval(($_GET["when"] == NULL) ? 0 : $_GET["when"]);
-$userOffsetProvided = ($_GET["when"] != NULL);
+$userOffset = intval(($_GET["when"] ?? NULL) == NULL ? 0 : $_GET["when"]);
+$userOffsetProvided = (($_GET["when"] ?? NULL) != NULL);
 
 // Translations for the days.
 $trans = array(
@@ -49,7 +49,7 @@ if($perform_install_new_db) {
     install();
 }
 
-if($rescue) {
+if(!empty($rescue)) {
     rescue();
 ?>
 <p>Veuillez enlever la variable <code>rescue</code> du fichier de configuration
@@ -59,7 +59,7 @@ de Résaplan pour continuer.</p>
 }
 
 // The credentials, if any.
-if($_POST["user"] && $_POST["password"])
+if(($_POST["user"] ?? NULL) && ($_POST["password"] ?? NULL))
 {
     $_SESSION["user"] = $_POST["user"];
     $salt = getUserSalt($_SESSION["user"]);
@@ -72,9 +72,9 @@ if($_POST["user"] && $_POST["password"])
 
 // Destroy the credentials if needed.
 $disconnectSuccessful = false;
-if ($_GET["die"] == true && $_SESSION)
+if (($_GET["die"] ?? NULL) == true && !empty($_SESSION))
 {
-    if($_SESSION["user"] != NULL) {
+    if(($_SESSION["user"] ?? NULL) != NULL) {
         $_SESSION["user"] = NULL;
         $_SESSION["password"] = NULL;
         $disconnectSuccessful = true;
@@ -83,14 +83,15 @@ if ($_GET["die"] == true && $_SESSION)
 
 }
 
-$isAjax = ($_GET["type"] == "ajax");
-$mode = modeFromString($_GET["mode"]);
+$isAjax = (($_GET["type"] ?? NULL) == "ajax");
+$mode = modeFromString($_GET["mode"] ?? NULL);
+$userInfo = NULL;
 
 $errCode = NORESULT;
 
-if($_SESSION["user"])
+if(!empty($_SESSION["user"]))
 {
-    if(logIn($_SESSION["user"], $_SESSION["password"]))
+    if(logIn($_SESSION["user"], $_SESSION["password"] ?? NULL))
     {
         $errCode = handlePostEvents();
     } else $errCode = ERROR_WRONGCREDENTIALS;
@@ -162,7 +163,7 @@ if(!$isAjax) {
         successMessage($errCode);
     
     
-    switch(actionFromString($_POST["action"]))
+    switch(actionFromString($_POST["action"] ?? NULL))
     {
         case edituser:
         case deluser:
