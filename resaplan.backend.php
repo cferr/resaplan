@@ -23,6 +23,7 @@ class User
     var $friendlyName;
     var $userName;
     var $isAdmin;
+    var $salt;
     function canWrite($roomId)
     {
         global $prefix; 
