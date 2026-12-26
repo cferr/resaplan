@@ -33,7 +33,9 @@ function niceTable($minHour, $maxHour, $day)
 
 // Fetch the events of one day for the given rooms and merge consecutive
 // identical entries (same text and color) into rowspan "fused" cells.
-function fetchDayEvents($minHour, $maxHour, $day, $rooms)
+// With $fuseEmpty = false, empty cells are not merged: they stay individual
+// (used by the editor, where only real multi-hour events should be fused).
+function fetchDayEvents($minHour, $maxHour, $day, $rooms, $fuseEmpty = true)
 {
     global $prefix;
     global $sqlConnection;
@@ -69,7 +71,9 @@ function fetchDayEvents($minHour, $maxHour, $day, $rooms)
         $curSpan = 1;
         while ($hour <= $maxHour)
         {
-            if ($events[$hour][$salle->roomId]->eventText == $curText && $events[$hour][$salle->roomId]->color == $curColor)
+            if ($events[$hour][$salle->roomId]->eventText == $curText
+                && ($fuseEmpty || $curText != "")
+                && $events[$hour][$salle->roomId]->color == $curColor)
             {
                 if ($hour > $minHour)
                 {
@@ -168,9 +172,10 @@ function editTableForRooms($minHour, $maxHour, $day, $rooms)
 
     tableHeader($day, $rooms);
 
-    // Same fused cells as the preview: consecutive identical entries (same
-    // text and color) are merged into a single rowspan cell.
-    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms);
+    // Same fused cells as the preview for real entries (same text and color
+    // merged into a single rowspan cell), but empty cells stay individual
+    // so that each of them remains selectable on its own.
+    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms, false);
 
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
     {
@@ -666,7 +671,7 @@ function tableHeader($day, $rooms)
 <?php
     $colCount = 2 * count($rooms) + 1;
 ?>
-<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
+<table class="schedule" cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
 <colgroup>
 <col style="width: <?php echo 100 / $colCount; ?>%" />
 <?php
@@ -1305,6 +1310,14 @@ $.fn.editable.defaults.mode = 'inline';
 .noprint {
     display: none;
 }
+}
+
+/* Explicit solid borders for the schedule tables: the border="1" attribute
+   alone would give cells currentcolor borders, which change with the text
+   color (e.g. white on cell hover) and make shared edges disappear under
+   Bootstrap's border-collapse: collapse. */
+table.schedule td, table.schedule th {
+    border: 1px solid #000;
 }
 
 /* Interactive editor cells (edit mode) */
