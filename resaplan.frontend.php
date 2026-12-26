@@ -542,7 +542,7 @@ function tableHeader($day, $rooms)
 <?php
     $colCount = 2 * count($rooms) + 1;
 ?>
-<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto 10px 0; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
+<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
 <colgroup>
 <col style="width: <?php echo 100 / $colCount; ?>%" />
 <?php
