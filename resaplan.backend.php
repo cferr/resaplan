@@ -1,6 +1,6 @@
 <?php
 //     Résaplan - manage sports buildings on weekends
-//     Copyright (C) 2011-2017 Corentin Ferry
+//     Copyright (C) 2011-2026 Corentin Ferry
 // 
 //     This program is free software: you can redistribute it and/or modify
 //     it under the terms of the GNU General Public License as published by
@@ -218,7 +218,7 @@ function handlePostEvents()
             {
                 if ($key != "action")
                 {
-                    $valsplit = split("_", $key, 2);
+                    $valsplit = explode("_", $key, 2);
                     $date = $valsplit[0];
                     $curDate = strtotime("now");
                     $salle = str_replace("_", " ", $valsplit[1]);
