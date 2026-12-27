@@ -22,7 +22,8 @@
 
 var pendingEdits = [];      // list of operations to commit on submission
 var activeSelection = null; // { cell, colorBtn, wrap, deleted }
-var dragCells = null;
+var dragCells = null;       // cells currently highlighted by the drag
+var dragAnchor = null;      // cell where the current drag started
 
 function roomColumnCells(room) {
     return $('td.editcell[data-room="' + room + '"]').toArray();
@@ -116,11 +117,11 @@ function unfuseCell(cell) {
     $cell[0].style.backgroundColor = '';
     $cell.attr('data-text', '').text('');
     var span = parseInt($cell.attr('rowspan')) || 1;
+    $cell.attr('rowspan', 1); // every cell bears an explicit rowspan, even 1
     if (span <= 1) return; // single cell: nothing to split
     var dates = String($cell.attr('data-dates')).split(',');
     var room = $cell.attr('data-room');
     var color = $cell.attr('data-color');
-    $cell.removeAttr('rowspan');
     $cell.attr('data-dates', dates[0]);
     var table = $cell.closest('table')[0];
     var colIndex = roomColumnIndex($cell); // from the header's data-room order
@@ -130,6 +131,7 @@ function unfuseCell(cell) {
         var $tr = $row.nextAll('tr').eq(i - 1);
         if (!$tr.length) break;
         var $td = $('<td class="editcell"></td>')
+            .attr('rowspan', 1)
             .attr('data-dates', dates[i])
             .attr('data-room', room)
             .attr('data-text', '')
@@ -217,19 +219,31 @@ $(document).on('mousedown', 'td.editcell', function(e) {
     commitSelection();
     e.preventDefault();
     dragCells = [this];
+    dragAnchor = this;
     $('td.editcell').removeClass('sel');
     $(this).addClass('sel');
 });
 
 $(document).on('mouseenter', 'td.editcell', function() {
     if (!dragCells) return;
-    if ($(this).attr('data-room') != $(dragCells[0]).attr('data-room')) return;
+    if ($(this).attr('data-room') != $(dragAnchor).attr('data-room')) return;
+    // a drag selection may only span empty cells: a cell that already has an
+    // entry never joins the selection
+    if ($(this).attr('data-text') !== '') return;
     var cells = roomColumnCells($(this).attr('data-room'));
-    var i0 = cells.indexOf(dragCells[0]);
+    var i0 = cells.indexOf(dragAnchor);
     var i1 = cells.indexOf(this);
     if (i0 < 0 || i1 < 0) return;
-    var lo = Math.min(i0, i1), hi = Math.max(i0, i1);
-    dragCells = cells.slice(lo, hi + 1);
+    // grow from the start cell toward the hovered one, stopping at the first
+    // non-empty cell (the start cell itself may be non-empty: then the drag
+    // stays a single cell and mouseup turns it into click-to-edit)
+    var dir = i1 >= i0 ? 1 : -1;
+    var end = i0;
+    for (var i = i0; i != i1 + dir; i += dir) {
+        if ($(cells[i]).attr('data-text') !== '') break;
+        end = i;
+    }
+    dragCells = cells.slice(Math.min(i0, end), Math.max(i0, end) + 1);
     $('td.editcell').removeClass('sel');
     $(dragCells).addClass('sel');
 });
@@ -238,6 +252,7 @@ $(document).on('mouseup', function() {
     if (!dragCells) return;
     var cells = dragCells;
     dragCells = null;
+    dragAnchor = null;
     if (cells.length == 1 && $(cells[0]).attr('data-text') !== '' && $(cells[0]).attr('data-text') !== undefined) {
         cells = expandRun(cells[0]); // click on an existing entry: edit its whole block
     }
