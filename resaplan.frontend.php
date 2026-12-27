@@ -31,14 +31,15 @@ function niceTable($minHour, $maxHour, $day)
     return true;
 }
 
-// Nice table for one day and a subset of the rooms (at most 5 of them).
-function niceTableForRooms($minHour, $maxHour, $day, $rooms)
+// Fetch the events of one day for the given rooms and merge consecutive
+// identical entries (same text and color) into rowspan "fused" cells.
+// With $fuseEmpty = false, empty cells are not merged: they stay individual
+// (used by the editor, where only real multi-hour events should be fused).
+function fetchDayEvents($minHour, $maxHour, $day, $rooms, $fuseEmpty = true)
 {
-    global $prefix; 
+    global $prefix;
     global $sqlConnection;
 
-    tableHeader($day, $rooms);
-    
     $events = array();
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
     {
@@ -53,10 +54,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             $query_result = NULL;
             if ($query && mysqli_num_rows($query) > 0) $query_result = mysqli_fetch_array($query);
             $evt->eventText = ($query_result) ? $query_result["event"] : "";
-
-            // bet on lazy evaluation !
-
-            $evt->sameAsPrevious = ($hour > $minHour && $events[$hour - 1][$salle->roomId]) ? true : false;
+            $evt->color = ($query_result && $query_result["color"]) ? $query_result["color"] : DEFAULT_EVENT_COLOR;
             $evt->rowspan = 1; // calculate this later
             $evt->overriden = false;
             $events[$hour][$salle->roomId] = $evt;
@@ -69,10 +67,13 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
     {
         $hour = $minHour;
         $curText = "";
+        $curColor = "";
         $curSpan = 1;
         while ($hour <= $maxHour)
         {
-            if ($events[$hour][$salle->roomId]->eventText == $curText)
+            if ($events[$hour][$salle->roomId]->eventText == $curText
+                && ($fuseEmpty || $curText != "")
+                && $events[$hour][$salle->roomId]->color == $curColor)
             {
                 if ($hour > $minHour)
                 {
@@ -82,16 +83,30 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             }
             else
             {
-                if ($events[$hour - $curSpan][$salle->roomId]) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
+                if (!empty($events[$hour - $curSpan][$salle->roomId])) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
                 $curText = $events[$hour][$salle->roomId]->eventText;
+                $curColor = $events[$hour][$salle->roomId]->color;
                 $curSpan = 1;
             }
 
             $hour++;
         }
 
-        if ($events[$hour - $curSpan][$salle->roomId]) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
+        if (!empty($events[$hour - $curSpan][$salle->roomId])) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
     }
+
+    return $events;
+}
+
+// Nice table for one day and a subset of the rooms (at most 5 of them).
+function niceTableForRooms($minHour, $maxHour, $day, $rooms)
+{
+    global $prefix; 
+    global $sqlConnection;
+
+    tableHeader($day, $rooms);
+
+    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms);
 
     // display events
 
@@ -115,8 +130,8 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             {
                 if ($evt->eventText != "")
                 {
-                    insertColumn("background-color:#33CC66 !important;", $evt->rowspan);
-                    echo stripslashes($evt->eventText);
+                    insertColumn("background-color:" . $evt->color . " !important;", $evt->rowspan);
+                    echo nl2br(stripslashes($evt->eventText));
                     endColumn();
                 }
                 else
@@ -151,48 +166,65 @@ function editTable($minHour, $maxHour, $day)
 // admin table for one day and a subset of the rooms (at most 5 of them)
 function editTableForRooms($minHour, $maxHour, $day, $rooms)
 {
-    global $prefix; 
-    global $sqlConnection;
     global $userInfo;
 
     $currentTime = strtotime("now");
 
     tableHeader($day, $rooms);
-    
+
+    // Same fused cells as the preview for real entries (same text and color
+    // merged into a single rowspan cell), but empty cells stay individual
+    // so that each of them remains selectable on its own.
+    $events = fetchDayEvents($minHour, $maxHour, $day, $rooms, false);
+
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
     {
         $curtime = $day + $hour * 3600;
 
         // beautify the timestamp to make a date that can be displayed
+        // (same display as the preview: start time only)
 
         $dispdate = date("H:i", $curtime);
-        $endtime = $hour + 1;
         insertRow();
-        
+
         // display the hour as a first column
         insertColumn();
-        echo $dispdate . " à " . (($endtime < 10) ? "0" : "") . $endtime . ":00";
+        echo $dispdate;
         endColumn();
 
         foreach($rooms as $salle)
         {
-            $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_reserv WHERE `date` = " . $curtime . " AND `room` = '" . $salle->roomId . "'");
-            $cell_content = "";
-            if ($query && mysqli_num_rows($query) > 0)
+            $evt = $events[$hour][$salle->roomId];
+            if ($evt->overriden == false) // fused cells only appear once, at their first row
             {
-                $data = mysqli_fetch_array($query);
-                $cell_content = $data["event"];
-            }
+                $editable = $userInfo->canWrite($salle->roomId) && $curtime >= $currentTime;
+                if ($editable)
+                {
+                    // Editable cell: no textarea is rendered here. The editor
+                    // popup is opened by mouse interaction (see editorScript());
+                    // the form fields are only created upon submission.
+                    // data-dates lists every hour covered by this (possibly
+                    // fused) cell, so that submitting the editor updates the
+                    // whole entry.
+                    $dates = array();
+                    for ($h = $hour; $h < $hour + $evt->rowspan && $h <= $maxHour; $h++)
+                        $dates[] = $day + $h * 3600;
+                    insertColumn(($evt->eventText != "")?"background-color:" . $evt->color . ";":"", $evt->rowspan,
+                        ' class="editcell" data-dates="' . implode(",", $dates) . '" data-room="' . $salle->roomId . '"'
+                        . ' data-text="' . htmlspecialchars(stripslashes($evt->eventText), ENT_QUOTES) . '"'
+                        . ' data-color="' . $evt->color . '"');
+                    echo (($evt->eventText != "")?nl2br(stripslashes($evt->eventText)):"");
+                }
+                else
+                {
+                    insertColumn(($evt->eventText != "")?"background-color:" . $evt->color . " !important;":"", $evt->rowspan);
+                    echo (($evt->eventText != "")?nl2br(stripslashes($evt->eventText)):"");
+                }
 
-            insertColumn(($cell_content != "")?"background-color:#33CC66 !important;":"");
-            if($userInfo->canWrite($salle->roomId) && $curtime >= $currentTime)
-                insertTextArea($curtime . "_" . $salle->roomId, ($cell_content != "")?stripslashes($cell_content):"");
-            else
-                echo (($cell_content != "")?stripslashes($cell_content):"");
-            
-            endColumn();
+                endColumn();
+            }
         }
-        
+
         endRow();
     }
     endTable();
@@ -204,7 +236,10 @@ function outputTables($minHour, $maxHour, $days, $adminMode)
     fullColumnBegin();
     outputDays($days[0], $days[1]);
     if($adminMode)
+    {
         adminFormHeader();
+        editorScript();
+    }
     
     
     global $retainDelay;
@@ -309,12 +344,13 @@ function successMessage($code)
 }
 
 
-function insertColumn($style = "", $rowspan = "")
+function insertColumn($style = "", $rowspan = "", $extra = "")
 {
 ?>
-<td <?php 
+<td <?php
     if($style != "") { ?> style="<?php echo $style; ?>" <?php }
-    if($rowspan != "") { ?> rowspan="<?php echo $rowspan; ?>" <?php } ?> >
+    if($rowspan != "") { ?> rowspan="<?php echo $rowspan; ?>" <?php } ?>
+    <?php echo $extra; ?> >
 <?php
 }
 
@@ -336,16 +372,6 @@ function endRow()
 {
 ?>
 </tr>
-<?php
-}
-
-function insertTextArea($id, $content)
-{
-?>
-<textarea class="form-control" name="<?php echo $id; ?>" 
-            id="<?php echo $id; ?>">
-<?php echo $content; ?>
-</textarea>
 <?php
 }
 
@@ -521,6 +547,19 @@ function adminFormEnd()
 <?php
 }
 
+// Loads the interactive cell editor (edit mode only). The editor logic lives
+// in resaplan.editor.js; the DEFAULT_EVENT_COLOR constant is injected here so
+// that the .js file can stay static.
+function editorScript()
+{
+?>
+<script>
+var DEFAULT_EVENT_COLOR = <?php echo json_encode(DEFAULT_EVENT_COLOR); ?>;
+</script>
+<script src="resaplan.editor.js?v=<?php echo filemtime(__DIR__ . '/resaplan.editor.js'); ?>"></script>
+<?php
+}
+
 // Displays the given day plus the name of the rooms.
 
 function tableHeader($day, $rooms)
@@ -542,7 +581,7 @@ function tableHeader($day, $rooms)
 <?php
     $colCount = 2 * count($rooms) + 1;
 ?>
-<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
+<table class="schedule" cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
 <colgroup>
 <col style="width: <?php echo 100 / $colCount; ?>%" />
 <?php
@@ -563,7 +602,7 @@ function tableHeader($day, $rooms)
     foreach($rooms as $room)
     {
 ?>
-<th style="text-align: center"><b><?php
+<th data-room="<?php echo $room->roomId; ?>" style="text-align: center"><b><?php
         echo $room->friendlyName; ?></b></th>
 <?php
     }
@@ -1162,28 +1201,7 @@ function pageScaffoldBegin()
 $.fn.editable.defaults.mode = 'inline';
 </script>
 
-<style>
-.printurl {
-    display: none;
-}
-
-@media print {
-.printurl {
-    display: block;
-}
-}
-
-.noprint {
-    display: default;
-}
-
-@media print {
-.noprint {
-    display: none;
-}
-}
-
-</style>
+<link rel="stylesheet" href="resaplan.css?v=<?php echo filemtime(__DIR__ . '/resaplan.css'); ?>">
 
 <title><?php echo $pageTitle; ?></title>
 
@@ -1200,7 +1218,7 @@ function pageScaffoldEnd()
 {
 ?>
 </div>
-<h6 class="text-center"><a href="<?php echo $displayedURL; ?>?mode=<?php echo modeString(cookies); ?>">Mentions légales et information sur les cookies</a> - <b>Résaplan</b> (c) 2011-2017 Corentin Ferry (<a href="https://github.com/cferr/resaplan/">Source sur Github</a>)</h6>
+<h6 class="text-center"><a href="<?php echo $displayedURL; ?>?mode=<?php echo modeString(cookies); ?>">Mentions légales et information sur les cookies</a> - <b>Résaplan</b> (c) 2011-2026 Corentin Ferry (<a href="https://github.com/cferr/resaplan/">Source sur Github</a>)</h6>
 </body>
 </html>
 <?php
