@@ -1,0 +1,108 @@
+<?php
+//     Résaplan - manage sports buildings on weekends
+//     Schema migration script (up to schema version 1.1).
+//
+//     Run once from the command line after upgrading:
+//         php resaplan.migrate.php
+//     It detects the current schema version and applies the needed
+//     migrations step by step, up to version 1.1. It is idempotent:
+//     running it several times is harmless.
+//
+//     Schema history:
+//       1.0 - original schema (int display widths, MyISAM engines)
+//       1.1 - int display widths removed, tables converted to InnoDB
+
+require("resaplan.conf.php");
+require("resaplan.backend.php"); // for table_exists()
+
+$sqlConnection = mysqli_connect($db_host, $db_username, $db_password) or die("Error connecting to database\n");
+// Keep the classic "return false" error mode used by the rest of the code.
+mysqli_report(MYSQLI_REPORT_OFF);
+mysqli_select_db($sqlConnection, $db_name) or die("Cannot select database\n");
+
+function tableEngine($sqlConnection, $table)
+{
+    $res = mysqli_query($sqlConnection, "SHOW TABLE STATUS LIKE '" . $table . "'");
+    if ($res && mysqli_num_rows($res) > 0)
+    {
+        $row = mysqli_fetch_array($res);
+        return $row["Engine"];
+    }
+    return NULL;
+}
+
+function readStoredVersion($sqlConnection, $prefix)
+{
+    if (!table_exists($prefix . "_schema"))
+        return NULL;
+    $res = mysqli_query($sqlConnection, "SELECT `version` FROM `" . $prefix . "_schema`");
+    if ($res && mysqli_num_rows($res) > 0)
+    {
+        $row = mysqli_fetch_array($res);
+        return $row["version"];
+    }
+    return NULL;
+}
+
+function setSchemaVersion($sqlConnection, $prefix, $version)
+{
+    if (!table_exists($prefix . "_schema"))
+        mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_schema` (
+            `version` varchar(8) NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+    mysqli_query($sqlConnection, "DELETE FROM `" . $prefix . "_schema`");
+    mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_schema`(`version`) VALUES('" . $version . "')");
+}
+
+// Detect the current schema version: trust the stored version when present,
+// otherwise infer it from the actual table structure.
+function detectVersion($sqlConnection, $prefix)
+{
+    $stored = readStoredVersion($sqlConnection, $prefix);
+    if ($stored !== NULL)
+        return $stored;
+    if (!table_exists($prefix . "_reserv"))
+        return NULL; // no schema at all
+    if (strtolower(tableEngine($sqlConnection, $prefix . "_reserv")) == "innodb")
+        return "1.1";
+    return "1.0";
+}
+
+$version = detectVersion($sqlConnection, $prefix);
+if ($version === NULL)
+    die("No existing schema found. Run the installer first (perform_install_new_db in resaplan.conf.php).\n");
+echo "Detected schema version: " . $version . "\n";
+
+// --- 1.0 -> 1.1: drop int display widths, convert MyISAM tables to InnoDB ---
+if (version_compare($version, "1.1", "<"))
+{
+    $alters = array(
+        $prefix . "_users"        => "MODIFY `num` int NOT NULL AUTO_INCREMENT, MODIFY `admin` int DEFAULT NULL, ENGINE=InnoDB",
+        $prefix . "_rooms"        => "MODIFY `num` int NOT NULL AUTO_INCREMENT, ENGINE=InnoDB",
+        $prefix . "_roomManagers" => "MODIFY `num` int NOT NULL AUTO_INCREMENT, MODIFY `roomId` int NOT NULL, MODIFY `userId` int NOT NULL, ENGINE=InnoDB",
+        $prefix . "_reserv"       => "MODIFY `num` int NOT NULL AUTO_INCREMENT, MODIFY `date` bigint NOT NULL, MODIFY `room` int DEFAULT NULL, ENGINE=InnoDB",
+    );
+    foreach ($alters as $table => $alter)
+    {
+        if (!table_exists($table))
+            continue;
+        $ok = mysqli_query($sqlConnection, "ALTER TABLE `" . $table . "` " . $alter);
+        if (!$ok)
+            die("Migration 1.0 -> 1.1 failed on `" . $table . "`: " . mysqli_error($sqlConnection) . "\n");
+    }
+    setSchemaVersion($sqlConnection, $prefix, "1.1");
+    $version = "1.1";
+    echo "Migrated schema to version 1.1 (InnoDB, no int display widths).\n";
+}
+
+// Make sure the version is recorded even when no migration step was needed.
+if (readStoredVersion($sqlConnection, $prefix) === NULL)
+    setSchemaVersion($sqlConnection, $prefix, $version);
+
+if (version_compare($version, "1.1", ">="))
+    echo "Schema is up to date (version " . $version . ").\n";
+else
+    echo "WARNING: schema version " . $version . " is newer than this script knows (1.1); nothing applied.\n";
+
+mysqli_close($sqlConnection);
+?>

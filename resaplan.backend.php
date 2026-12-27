@@ -1,6 +1,6 @@
 <?php
 //     Résaplan - manage sports buildings on weekends
-//     Copyright (C) 2011-2017 Corentin Ferry
+//     Copyright (C) 2011-2026 Corentin Ferry
 // 
 //     This program is free software: you can redistribute it and/or modify
 //     it under the terms of the GNU General Public License as published by
@@ -19,10 +19,11 @@
 
 class User
 {
-    var $userId;
-    var $friendlyName;
-    var $userName;
-    var $isAdmin;
+    public $userId;
+    public $friendlyName;
+    public $userName;
+    public $isAdmin;
+    public $salt;
     function canWrite($roomId)
     {
         global $prefix; 
@@ -34,16 +35,16 @@ class User
 
 class Event
 {
-    var $rowspan;
-    var $eventText;
-    var $sameAsPrevious;
-    var $overriden;
+    public $rowspan;
+    public $eventText;
+    public $sameAsPrevious;
+    public $overriden;
 }
 
 class Room
 {
-    var $roomId;
-    var $friendlyName;
+    public $roomId;
+    public $friendlyName;
 }
 
 function hashPassword($passwd, $salt)
@@ -56,7 +57,7 @@ function getUserSalt($userName)
     global $prefix; 
     global $sqlConnection;
     
-    $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_users WHERE user='" . addslashes($userName)."'");
+    $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_users WHERE user='" . mysqli_real_escape_string($sqlConnection, $userName)."'");
     if($query && mysqli_num_rows($query) > 0)
     {
         $arr = mysqli_fetch_array($query);
@@ -71,7 +72,7 @@ function getUser($userName, $password)
     global $prefix; 
     global $sqlConnection;
     
-    $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_users WHERE user='" . addslashes($userName)."'");
+    $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_users WHERE user='" . mysqli_real_escape_string($sqlConnection, $userName)."'");
     if($query && mysqli_num_rows($query) > 0)
     {
         $values = mysqli_fetch_array($query);
@@ -178,7 +179,7 @@ function listRooms()
 function getPrintTable()
 {
     global $mode;
-    if($_SESSION["user"] == NULL && $mode != view)
+    if(($_SESSION["user"] ?? NULL) == NULL && $mode != view)
         return false;
     return true;
 }
@@ -211,17 +212,17 @@ function handlePostEvents()
     
     $retval = SUCCESS;
     
-    switch(actionFromString($_POST["action"]))
+    switch(actionFromString($_POST["action"] ?? NULL))
     {
         case editentry:
             foreach($_POST as $key => $value)
             {
                 if ($key != "action")
                 {
-                    $valsplit = split("_", $key, 2);
+                    $valsplit = explode("_", $key, 2);
                     $date = $valsplit[0];
                     $curDate = strtotime("now");
-                    $salle = str_replace("_", " ", $valsplit[1]);
+                    $salle = str_replace("_", " ", ($valsplit[1] ?? ""));
                     $query = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_reserv` WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval = ERROR_MYSQLI;
                     if($userInfo->canWrite($salle) && $curDate <= $date)
                     {
@@ -230,7 +231,7 @@ function handlePostEvents()
                             // Item already exists. Replace it.
                             if ($value != "" && $value != NULL)
                             {
-                                $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_reserv` SET `event`='" . addslashes($value) . "' WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval =  ERROR_MYSQLI;
+                                $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_reserv` SET `event`='" . mysqli_real_escape_string($sqlConnection, $value) . "' WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval =  ERROR_MYSQLI;
                             }
                             else
                             {
@@ -240,22 +241,22 @@ function handlePostEvents()
                         else if ($value != "" && $value != NULL)
                         {
                             // Item doesn't exist: create it.
-                            $query = mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_reserv`(`event`,`date`,`room`) VALUES('" . addslashes($value) . "','" . $date . "','" . $salle . "')") or $retval = ERROR_MYSQLI;
+                            $query = mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_reserv`(`event`,`date`,`room`) VALUES('" . mysqli_real_escape_string($sqlConnection, $value) . "','" . $date . "','" . $salle . "')") or $retval = ERROR_MYSQLI;
                         }
                     } else $retval = ERROR_MISSINGAUTH;
                 }
             }
             break;
         case selfpasswd:
-            $oldPasswd = $_POST["oldpass"];
+            $oldPasswd = ($_POST["oldpass"] ?? "");
             $hashdOldPasswd = hashPassword($oldPasswd, base64_decode($userInfo->salt));
             
-            $newPasswd = $_POST["newpass"];
+            $newPasswd = ($_POST["newpass"] ?? "");
             if($newPasswd == "") {
                 $retval = ERROR_EMPTYPASSWORD;
                 break;
             }
-            $salt = openssl_random_pseudo_bytes(32);
+            $salt = random_bytes(32);
             $hashdNewPasswd = hashPassword($newPasswd, $salt);
             
             // check old password
@@ -274,28 +275,28 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["usered_num"])) {
+            if(!is_numeric($_POST["usered_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
             $num = intval($_POST["usered_num"]);
             
-            $setFriendlyName = ($_POST["usered_friendlyName"] != "");
-            $friendlyName = addslashes($_POST["usered_friendlyName"]);
+            $setFriendlyName = (($_POST["usered_friendlyName"] ?? "") != "");
+            $friendlyName = mysqli_real_escape_string($sqlConnection, $_POST["usered_friendlyName"] ?? "");
             
-            $setPassword = ($_POST["usered_password"] != "");
+            $setPassword = (($_POST["usered_password"] ?? "") != "");
             $salt = "";
             if($setPassword)
-                $salt = openssl_random_pseudo_bytes(32);
-            if($setPassword && $_POST["usered_password"] == "") {
+                $salt = random_bytes(32);
+            if($setPassword && ($_POST["usered_password"] ?? "") == "") {
                 $retval = ERROR_EMPTYPASSWORD;
                 break;
             }
             
-            $password = hashPassword($_POST["usered_password"], $salt);
+            $password = hashPassword($_POST["usered_password"] ?? "", $salt);
             
-            $setUserName = ($_POST["usered_user"] != "");
-            $userName = addslashes($_POST["usered_user"]);
+            $setUserName = (($_POST["usered_user"] ?? "") != "");
+            $userName = mysqli_real_escape_string($sqlConnection, $_POST["usered_user"] ?? "");
             
             if($setUserName) {
                 $query = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_users` WHERE `user` = '" . $userName . "'");
@@ -307,7 +308,7 @@ function handlePostEvents()
             }
             
             $setAdmin = true;
-            $admin = ($_POST["usered_isAdmin"] != NULL);
+            $admin = (($_POST["usered_isAdmin"] ?? NULL) != NULL);
             if($userInfo->userId == $num && !$admin) {
                 $retval = ERROR_NOADMINLEAVE;
                 break;
@@ -339,11 +340,11 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["del_num"])) {
+            if(!is_numeric($_POST["del_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
-            $num = intval($_POST["del_num"]);
+            $num = intval($_POST["del_num"] ?? NULL);
             
             if($userInfo->userId == $num) {
                 $retval = ERROR_NOADMINLEAVE;
@@ -361,13 +362,13 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            if(!is_numeric($_POST["ed_num"])) {
+            if(!is_numeric($_POST["ed_num"] ?? NULL)) {
                 $retval = ERROR_INVALIDARG;
                 break;
             }
-            $num = intval($_POST["ed_num"]);
-            $setFriendlyName = ($_POST["ed_friendlyName"] != "");
-            $friendlyName = addslashes($_POST["ed_friendlyName"]);
+            $num = intval($_POST["ed_num"] ?? NULL);
+            $setFriendlyName = (($_POST["ed_friendlyName"] ?? "") != "");
+            $friendlyName = mysqli_real_escape_string($sqlConnection, $_POST["ed_friendlyName"] ?? "");
             if($num > 0 && $setFriendlyName) {
                 $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_rooms` SET `friendlyName` = '" . $friendlyName . "' WHERE num='" . $num . "'") or $retval = ERROR_MYSQLI;
             } else if($num == -1 && $setFriendlyName) {
@@ -380,7 +381,7 @@ function handlePostEvents()
                 $retval = ERROR_MISSINGAUTH;
                 break;
             }
-            $num = intval($_POST["del_num"]);
+            $num = intval($_POST["del_num"] ?? NULL);
             if($num > 0) {
                 $query = mysqli_query($sqlConnection, "DELETE FROM `" . $prefix . "_rooms` WHERE num='" . $num . "'") or $retval = ERROR_MYSQLI;
                 $query = mysqli_query($sqlConnection, "DELETE FROM `" . $prefix . "_roomManagers` WHERE `roomId`='" . $num . "'") or $retval = ERROR_MYSQLI;
@@ -408,7 +409,7 @@ function handlePostEvents()
                     $roomId = intval($splitted[1]);
                     
                     // Then it's OK, we can check
-                    if($_POST[$input_name] != NULL)
+                    if(($_POST[$input_name] ?? NULL) != NULL)
                     {
                         // Grant
                         $isExisting = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_roomManagers` WHERE `userId`='".$userId."' AND `roomId`='".$roomId."'");
@@ -481,15 +482,15 @@ function install()
     if(!table_exists($prefix . "_users")) {
         echo "Création BDD utilisateurs... ";
         mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_users` (
-            `num` int(10) NOT NULL AUTO_INCREMENT,
+            `num` int NOT NULL AUTO_INCREMENT,
             `user` text NOT NULL,
             `password` text NOT NULL,
-            `admin` int(1) DEFAULT NULL,
+            `admin` int DEFAULT NULL,
             `friendlyName` text NOT NULL,                                                                                                                                                                 
             `salt` text,                                                                                                                                  
             PRIMARY KEY (`num`)                                                                                                                                                                           
-            ) ENGINE=MyISAM AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
-        $salt = openssl_random_pseudo_bytes(32);
+            ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
+        $salt = random_bytes(32);
         $hashd = hashPassword($installPassword, $salt);
         
         mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_users`(`user`, `friendlyName`, `password`, `salt`, `admin`) VALUES('" . $installUserName . "', 'Administrateur', '" . $hashd ."', '" . base64_encode($salt). "', '1')") or print(mysqli_error($sqlConnection));
@@ -498,31 +499,31 @@ function install()
     if(!table_exists($prefix . "_rooms")) {
         echo "Création BDD installations... ";
         mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_rooms` (
-            `num` int(10) NOT NULL AUTO_INCREMENT,
+            `num` int NOT NULL AUTO_INCREMENT,
             `friendlyName` text,
             PRIMARY KEY (`num`)
-            ) ENGINE=MyISAM AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
+            ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }
     
     if(!table_exists($prefix . "_roomManagers")) {
         echo "Création BDD autorisations... ";
         mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_roomManagers` (
-            `num` int(11) NOT NULL AUTO_INCREMENT,
-            `roomId` int(11) NOT NULL,
-            `userId` int(11) NOT NULL,
+            `num` int NOT NULL AUTO_INCREMENT,
+            `roomId` int NOT NULL,
+            `userId` int NOT NULL,
             PRIMARY KEY (`num`)
-            ) ENGINE=MyISAM AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
+            ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }
     
     if(!table_exists($prefix . "_reserv")) {
         echo "Création BDD réservations... ";
         mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_reserv` (
-            `num` int(10) NOT NULL AUTO_INCREMENT,
-            `date` bigint(20) NOT NULL,
-            `room` int(11) DEFAULT NULL,
+            `num` int NOT NULL AUTO_INCREMENT,
+            `date` bigint NOT NULL,
+            `room` int DEFAULT NULL,
             `event` text,
             PRIMARY KEY (`num`)
-            ) ENGINE=MyISAM AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
+            ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }
     
     $success = (table_exists($prefix . "_users"))
@@ -549,7 +550,7 @@ function rescue()
 //     if($testQuery && mysqli_num_rows($testQuery) == 0)
 //     {
         // add an admin account if it doesn't already exist -otherwise grant it admin privileges
-        $salt = openssl_random_pseudo_bytes(32);
+        $salt = random_bytes(32);
         $hashd = hashPassword($rescuePassword, $salt);
         
         $testQuery = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_users` WHERE `user` = '". $rescueUserName ."'");
