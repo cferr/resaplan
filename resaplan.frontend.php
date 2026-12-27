@@ -1218,7 +1218,7 @@ function pageScaffoldEnd()
 {
 ?>
 </div>
-<h6 class="text-center"><a href="<?php echo $displayedURL; ?>?mode=<?php echo modeString(cookies); ?>">Mentions légales et information sur les cookies</a> - <b>Résaplan</b> (c) 2011-2017 Corentin Ferry (<a href="https://github.com/cferr/resaplan/">Source sur Github</a>)</h6>
+<h6 class="text-center"><a href="<?php echo $displayedURL; ?>?mode=<?php echo modeString(cookies); ?>">Mentions légales et information sur les cookies</a> - <b>Résaplan</b> (c) 2011-2026 Corentin Ferry (<a href="https://github.com/cferr/resaplan/">Source sur Github</a>)</h6>
 </body>
 </html>
 <?php
