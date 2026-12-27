@@ -28,6 +28,15 @@ function roomColumnCells(room) {
     return $('td.editcell[data-room="' + room + '"]').toArray();
 }
 
+// Text of an editable cell, with <br> / </div> (produced by contenteditable
+// for Enter) converted back to "\n" line breaks, so they are stored as such in
+// the database. (.text() alone would drop <br> tags without any newline.)
+function cellText(cell) {
+    var html = $(cell).html() || '';
+    html = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/div>/gi, '\n');
+    return $('<div>').html(html).text();
+}
+
 function expandRun(td) {
     // read with attr(): data() caches values and would not see later updates
     var text = $(td).attr('data-text');
@@ -112,7 +121,7 @@ function commitSelection() {
     var cell = sel.cell;
     // an empty text with the Delete button means "delete the entry" (the
     // backend removes rows whose submitted value is empty)
-    var text = sel.deleted ? '' : $.trim($(cell).text());
+    var text = sel.deleted ? '' : $.trim(cellText(cell));
     var color = sel.colorBtn.val() || DEFAULT_EVENT_COLOR;
     if (sel.deleted || text !== '') {
         // the (possibly fused) cell lists every covered hour in data-dates
@@ -143,7 +152,7 @@ function openSelection(cell) {
     var del = $('<button type="button" class="btn btn-danger btn-xs del-btn">Supprimer</button>');
     del.on('click', function() {
         if (!activeSelection) return;
-        $(activeSelection.cell).text('').attr('data-text', ''); // clear the entry visually
+        $(activeSelection.cell).html('').attr('data-text', ''); // clear the entry visually
         activeSelection.deleted = true;
         commitSelection(); // empty text => the entry is deleted on submit
     });
@@ -195,10 +204,8 @@ $(document).on('mousedown', function(e) {
     commitSelection();
 });
 
-// Enter ends editing instead of inserting a line break.
-$(document).on('keydown', 'td.editcell[contenteditable="true"]', function(e) {
-    if (e.which == 13) { e.preventDefault(); $(this).blur(); }
-});
+// Enter inserts a new line in the cell (default contenteditable behavior);
+// the edit is committed by clicking outside the cell or on submit.
 
 $('#modif').on('submit', function() {
     commitSelection();

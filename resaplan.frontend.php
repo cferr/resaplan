@@ -131,7 +131,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
                 if ($evt->eventText != "")
                 {
                     insertColumn("background-color:" . $evt->color . " !important;", $evt->rowspan);
-                    echo stripslashes($evt->eventText);
+                    echo nl2br(stripslashes($evt->eventText));
                     endColumn();
                 }
                 else
@@ -213,12 +213,12 @@ function editTableForRooms($minHour, $maxHour, $day, $rooms)
                         ' class="editcell" data-dates="' . implode(",", $dates) . '" data-room="' . $salle->roomId . '"'
                         . ' data-text="' . htmlspecialchars(stripslashes($evt->eventText), ENT_QUOTES) . '"'
                         . ' data-color="' . $evt->color . '"');
-                    echo (($evt->eventText != "")?stripslashes($evt->eventText):"");
+                    echo (($evt->eventText != "")?nl2br(stripslashes($evt->eventText)):"");
                 }
                 else
                 {
                     insertColumn(($evt->eventText != "")?"background-color:" . $evt->color . " !important;":"", $evt->rowspan);
-                    echo (($evt->eventText != "")?stripslashes($evt->eventText):"");
+                    echo (($evt->eventText != "")?nl2br(stripslashes($evt->eventText)):"");
                 }
 
                 endColumn();
