@@ -282,3 +282,11 @@ $('#modif').on('submit', function() {
     }
     pendingEdits = [];
 });
+
+// If there are committed-but-unsubmitted changes, ask the user before leaving
+// the page (standard browser dialog).
+window.addEventListener('beforeunload', function(e) {
+    if (pendingEdits.length === 0) return;
+    e.preventDefault();
+    e.returnValue = '';
+});
