@@ -19,10 +19,15 @@ define("showusers", 8);
 define("showmanage", 9);
 define("selfpasswd", 10);
 
+// Default background color of occupied cells (hex), used when an entry
+// has no explicit color (also the DEFAULT of the `color` DB column)
+define("DEFAULT_EVENT_COLOR", "#33CC66");
+
 // Current database schema version. History:
 //   1.0 - original schema (int display widths, MyISAM engines)
 //   1.1 - int display widths removed, tables converted to InnoDB
-define("SCHEMA_VERSION", "1.1");
+//   1.2 - `color` column added to the reservations table
+define("SCHEMA_VERSION", "1.2");
 
 // POST error constants
 define("NORESULT", -1);

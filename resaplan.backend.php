@@ -39,6 +39,7 @@ class Event
     public $eventText;
     public $sameAsPrevious;
     public $overriden;
+    public $color;
 }
 
 class Room
@@ -217,12 +218,15 @@ function handlePostEvents()
         case editentry:
             foreach($_POST as $key => $value)
             {
-                if ($key != "action")
+                // "{date}_{room}_color" fields carry the color of the matching entry
+                if ($key != "action" && substr($key, -6) != "_color")
                 {
                     $valsplit = explode("_", $key, 2);
                     $date = $valsplit[0];
                     $curDate = strtotime("now");
                     $salle = str_replace("_", " ", ($valsplit[1] ?? ""));
+                    $color = ($_POST[$key . "_color"] ?? DEFAULT_EVENT_COLOR);
+                    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $color)) $color = DEFAULT_EVENT_COLOR;
                     $query = mysqli_query($sqlConnection, "SELECT * FROM `" . $prefix . "_reserv` WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval = ERROR_MYSQLI;
                     if($userInfo->canWrite($salle) && $curDate <= $date)
                     {
@@ -231,7 +235,7 @@ function handlePostEvents()
                             // Item already exists. Replace it.
                             if ($value != "" && $value != NULL)
                             {
-                                $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_reserv` SET `event`='" . mysqli_real_escape_string($sqlConnection, $value) . "' WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval =  ERROR_MYSQLI;
+                                $query = mysqli_query($sqlConnection, "UPDATE `" . $prefix . "_reserv` SET `event`='" . mysqli_real_escape_string($sqlConnection, $value) . "', `color`='" . $color . "' WHERE date='" . $date . "' AND `room`='" . $salle . "'") or $retval =  ERROR_MYSQLI;
                             }
                             else
                             {
@@ -241,7 +245,7 @@ function handlePostEvents()
                         else if ($value != "" && $value != NULL)
                         {
                             // Item doesn't exist: create it.
-                            $query = mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_reserv`(`event`,`date`,`room`) VALUES('" . mysqli_real_escape_string($sqlConnection, $value) . "','" . $date . "','" . $salle . "')") or $retval = ERROR_MYSQLI;
+                            $query = mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_reserv`(`event`,`date`,`room`,`color`) VALUES('" . mysqli_real_escape_string($sqlConnection, $value) . "','" . $date . "','" . $salle . "','" . $color . "')") or $retval = ERROR_MYSQLI;
                         }
                     } else $retval = ERROR_MISSINGAUTH;
                 }
@@ -522,6 +526,7 @@ function install()
             `date` bigint NOT NULL,
             `room` int DEFAULT NULL,
             `event` text,
+            `color` varchar(7) NOT NULL DEFAULT '#33CC66',
             PRIMARY KEY (`num`)
             ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }

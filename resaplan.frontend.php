@@ -53,6 +53,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             $query_result = NULL;
             if ($query && mysqli_num_rows($query) > 0) $query_result = mysqli_fetch_array($query);
             $evt->eventText = ($query_result) ? $query_result["event"] : "";
+            $evt->color = ($query_result && $query_result["color"]) ? $query_result["color"] : DEFAULT_EVENT_COLOR;
 
             // bet on lazy evaluation !
 
@@ -69,10 +70,11 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
     {
         $hour = $minHour;
         $curText = "";
+        $curColor = "";
         $curSpan = 1;
         while ($hour <= $maxHour)
         {
-            if ($events[$hour][$salle->roomId]->eventText == $curText)
+            if ($events[$hour][$salle->roomId]->eventText == $curText && $events[$hour][$salle->roomId]->color == $curColor)
             {
                 if ($hour > $minHour)
                 {
@@ -84,6 +86,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             {
                 if ($events[$hour - $curSpan][$salle->roomId]) $events[$hour - $curSpan][$salle->roomId]->rowspan = $curSpan;
                 $curText = $events[$hour][$salle->roomId]->eventText;
+                $curColor = $events[$hour][$salle->roomId]->color;
                 $curSpan = 1;
             }
 
@@ -115,7 +118,7 @@ function niceTableForRooms($minHour, $maxHour, $day, $rooms)
             {
                 if ($evt->eventText != "")
                 {
-                    insertColumn("background-color:#33CC66 !important;", $evt->rowspan);
+                    insertColumn("background-color:" . $evt->color . " !important;", $evt->rowspan);
                     echo stripslashes($evt->eventText);
                     endColumn();
                 }
@@ -164,35 +167,48 @@ function editTableForRooms($minHour, $maxHour, $day, $rooms)
         $curtime = $day + $hour * 3600;
 
         // beautify the timestamp to make a date that can be displayed
+        // (same display as the preview: start time only)
 
         $dispdate = date("H:i", $curtime);
-        $endtime = $hour + 1;
         insertRow();
-        
+
         // display the hour as a first column
         insertColumn();
-        echo $dispdate . " à " . (($endtime < 10) ? "0" : "") . $endtime . ":00";
+        echo $dispdate;
         endColumn();
 
         foreach($rooms as $salle)
         {
             $query = mysqli_query($sqlConnection, "SELECT * FROM " . $prefix . "_reserv WHERE `date` = " . $curtime . " AND `room` = '" . $salle->roomId . "'");
             $cell_content = "";
+            $cell_color = DEFAULT_EVENT_COLOR;
             if ($query && mysqli_num_rows($query) > 0)
             {
                 $data = mysqli_fetch_array($query);
                 $cell_content = $data["event"];
+                if ($data["color"]) $cell_color = $data["color"];
             }
 
-            insertColumn(($cell_content != "")?"background-color:#33CC66 !important;":"");
             if($userInfo->canWrite($salle->roomId) && $curtime >= $currentTime)
-                insertTextArea($curtime . "_" . $salle->roomId, ($cell_content != "")?stripslashes($cell_content):"");
-            else
+            {
+                // Editable cell: no textarea is rendered here. The editor
+                // popup is opened by mouse interaction (see editorScript());
+                // the form fields are only created upon submission.
+                insertColumn(($cell_content != "")?"background-color:" . $cell_color . ";":"", "",
+                    ' class="editcell" data-date="' . $curtime . '" data-room="' . $salle->roomId . '"'
+                    . ' data-text="' . htmlspecialchars(stripslashes($cell_content), ENT_QUOTES) . '"'
+                    . ' data-color="' . $cell_color . '"');
                 echo (($cell_content != "")?stripslashes($cell_content):"");
-            
+            }
+            else
+            {
+                insertColumn(($cell_content != "")?"background-color:" . $cell_color . " !important;":"");
+                echo (($cell_content != "")?stripslashes($cell_content):"");
+            }
+
             endColumn();
         }
-        
+
         endRow();
     }
     endTable();
@@ -204,7 +220,10 @@ function outputTables($minHour, $maxHour, $days, $adminMode)
     fullColumnBegin();
     outputDays($days[0], $days[1]);
     if($adminMode)
+    {
         adminFormHeader();
+        editorScript();
+    }
     
     
     global $retainDelay;
@@ -309,12 +328,13 @@ function successMessage($code)
 }
 
 
-function insertColumn($style = "", $rowspan = "")
+function insertColumn($style = "", $rowspan = "", $extra = "")
 {
 ?>
-<td <?php 
+<td <?php
     if($style != "") { ?> style="<?php echo $style; ?>" <?php }
-    if($rowspan != "") { ?> rowspan="<?php echo $rowspan; ?>" <?php } ?> >
+    if($rowspan != "") { ?> rowspan="<?php echo $rowspan; ?>" <?php } ?>
+    <?php echo $extra; ?> >
 <?php
 }
 
@@ -336,16 +356,6 @@ function endRow()
 {
 ?>
 </tr>
-<?php
-}
-
-function insertTextArea($id, $content)
-{
-?>
-<textarea class="form-control" name="<?php echo $id; ?>" 
-            id="<?php echo $id; ?>">
-<?php echo $content; ?>
-</textarea>
 <?php
 }
 
@@ -518,6 +528,105 @@ function adminFormEnd()
 <br />
 <input class="btn btn-primary btn-lg btn-block" type="submit" value="Valider les changements" />
 </form>
+<?php
+}
+
+// JavaScript for the interactive cell editor (edit mode only).
+// - hovering a cell highlights it in blue (see the CSS rules above);
+// - dragging over several cells of a room column selects the whole range;
+// - on mouse release, a textarea covering the selected rows appears, with a
+//   hex color field below it;
+// - clicking an existing entry selects its whole (possibly multi-row) block
+//   and opens the editor on it;
+// - the form fields ("{date}_{room}" and "{date}_{room}_color") are only
+//   created when the form is submitted.
+function editorScript()
+{
+?>
+<script>
+var cellEditors = [];
+var dragCells = null;
+
+function roomColumnCells(room) {
+    return $('td.editcell[data-room="' + room + '"]').toArray();
+}
+
+function expandRun(td) {
+    var text = $(td).data('text');
+    if (text === '' || text === undefined) return [td];
+    var color = $(td).data('color');
+    var cells = roomColumnCells($(td).data('room'));
+    var i = cells.indexOf(td);
+    var lo = i, hi = i;
+    while (lo > 0 && $(cells[lo-1]).data('text') == text && $(cells[lo-1]).data('color') == color) lo--;
+    while (hi < cells.length - 1 && $(cells[hi+1]).data('text') == text && $(cells[hi+1]).data('color') == color) hi++;
+    return cells.slice(lo, hi + 1);
+}
+
+function openEditor(cells) {
+    for (var e = 0; e < cellEditors.length; e++)
+        if (cellEditors[e].cells.indexOf(cells[0]) >= 0) return; // already open
+    var first = $(cells[0]);
+    var popup = $('<div class="cell-editor"></div>');
+    var ta = $('<textarea class="form-control"></textarea>').val(first.data('text') || '');
+    var color = $('<input type="text" class="form-control color-field" maxlength="7" />')
+                    .val(first.data('color') || '#33CC66');
+    popup.append(ta).append(color);
+    $('body').append(popup);
+    var offset = first.offset();
+    var last = $(cells[cells.length - 1]);
+    var height = last.offset().top + last.outerHeight() - offset.top;
+    popup.css({ top: offset.top, left: offset.left, width: first.outerWidth() });
+    ta.outerHeight(Math.max(height - 34, 20));
+    cellEditors.push({ cells: cells, popup: popup, ta: ta, color: color });
+}
+
+$(document).on('mousedown', 'td.editcell', function(e) {
+    e.preventDefault();
+    dragCells = [this];
+    $('td.editcell').removeClass('sel');
+    $(this).addClass('sel');
+});
+
+$(document).on('mouseenter', 'td.editcell', function() {
+    if (!dragCells) return;
+    if ($(this).data('room') != $(dragCells[0]).data('room')) return;
+    var cells = roomColumnCells($(this).data('room'));
+    var i0 = cells.indexOf(dragCells[0]);
+    var i1 = cells.indexOf(this);
+    if (i0 < 0 || i1 < 0) return;
+    var lo = Math.min(i0, i1), hi = Math.max(i0, i1);
+    dragCells = cells.slice(lo, hi + 1);
+    $('td.editcell').removeClass('sel');
+    $(dragCells).addClass('sel');
+});
+
+$(document).on('mouseup', function() {
+    if (!dragCells) return;
+    var cells = dragCells;
+    dragCells = null;
+    if (cells.length == 1 && $(cells[0]).data('text') !== '' && $(cells[0]).data('text') !== undefined) {
+        cells = expandRun(cells[0]); // click on an existing entry: edit its whole block
+        $(cells).addClass('sel');
+    }
+    openEditor(cells);
+});
+
+$('#modif').on('submit', function() {
+    for (var e = 0; e < cellEditors.length; e++) {
+        var ed = cellEditors[e];
+        var text = ed.ta.val();
+        var color = ed.color.val() || '#33CC66';
+        for (var c = 0; c < ed.cells.length; c++) {
+            var key = $(ed.cells[c]).data('date') + '_' + $(ed.cells[c]).data('room');
+            $('<input>').attr({ type: 'hidden', name: key, value: text }).appendTo('#modif');
+            $('<input>').attr({ type: 'hidden', name: key + '_color', value: color }).appendTo('#modif');
+        }
+        ed.popup.remove();
+    }
+    cellEditors = [];
+});
+</script>
 <?php
 }
 
@@ -1181,6 +1290,38 @@ $.fn.editable.defaults.mode = 'inline';
 .noprint {
     display: none;
 }
+}
+
+/* Interactive editor cells (edit mode) */
+td.editcell {
+    cursor: pointer;
+}
+
+td.editcell:hover {
+    background-color: #337ab7 !important;
+    color: #fff;
+}
+
+td.editcell.sel {
+    outline: 3px solid #337ab7;
+    outline-offset: -3px;
+}
+
+.cell-editor {
+    position: absolute;
+    z-index: 1050;
+    background: #fff;
+    border: 1px solid #333;
+    padding: 2px;
+}
+
+.cell-editor textarea {
+    resize: none;
+}
+
+.cell-editor .color-field {
+    width: 90px;
+    margin-top: 2px;
 }
 
 </style>
