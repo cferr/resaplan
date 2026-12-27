@@ -37,8 +37,10 @@ td.editcell:not([contenteditable="true"]):hover {
     color: #fff;
 }
 
-/* while editing, the cell background is set inline to the picked color */
+/* drag selection: blue background while the cells are part of a drag set;
+   once editing starts, the picked color is set inline with !important and wins */
 td.editcell.sel {
+    background-color: #337ab7 !important;
     color: #fff;
     outline: 3px solid #337ab7;
     outline-offset: -3px;

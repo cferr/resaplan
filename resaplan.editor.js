@@ -136,9 +136,10 @@ function openSelection(cell) {
     var color = $cell.attr('data-color') || DEFAULT_EVENT_COLOR;
     var btn = $('<input type="color" class="color-btn" />').val(color);
     var label = $('<label class="color-label">Couleur</label>');
-    // while editing, the cell shows the picked color instead of the selection blue
-    $cell.css('background-color', color);
-    btn.on('input', function() { $cell.css('background-color', btn.val()); });
+    // while editing, the cell shows the picked color instead of the selection
+    // blue: inline with !important wins over the .sel stylesheet rule
+    cell.style.setProperty('background-color', color, 'important');
+    btn.on('input', function() { cell.style.setProperty('background-color', btn.val(), 'important'); });
     var del = $('<button type="button" class="btn btn-danger btn-xs del-btn">Supprimer</button>');
     del.on('click', function() {
         if (!activeSelection) return;
