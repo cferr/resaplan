@@ -21,7 +21,7 @@
 // file is loaded.
 
 var pendingEdits = [];      // list of operations to commit on submission
-var activeSelection = null; // { cell, colorBtn, wrap, deleted, origBg }
+var activeSelection = null; // { cell, colorBtn, wrap, deleted }
 var dragCells = null;
 
 function roomColumnCells(room) {
@@ -62,15 +62,16 @@ function fuseCells(cells) {
 // background color. Works the same for JS-fused and server-rendered cells.
 function unfuseCell(cell) {
     var $cell = $(cell);
+    // no background color after unfuse, even for a single (non-fused) cell
+    $cell[0].style.backgroundColor = '';
+    $cell.attr('data-text', '').text('');
     var span = parseInt($cell.attr('rowspan')) || 1;
-    if (span <= 1) return;
+    if (span <= 1) return; // single cell: nothing to split
     var dates = String($cell.attr('data-dates')).split(',');
     var room = $cell.attr('data-room');
     var color = $cell.attr('data-color');
     $cell.removeAttr('rowspan');
-    $cell.attr('data-dates', dates[0]).attr('data-text', '');
-    $cell.text('');
-    $cell[0].style.backgroundColor = ''; // no background color after unfuse
+    $cell.attr('data-dates', dates[0]);
     var $row = $cell.parent('tr');
     for (var i = 1; i < span && i < dates.length; i++) {
         var $tr = $row.nextAll('tr').eq(i - 1);
@@ -84,46 +85,45 @@ function unfuseCell(cell) {
     }
 }
 
-// Release the current selection: drop editability, optionally unfuse the cell
-// (delete / nothing entered), and set the background to the color to be
-// committed (bg != null) or back to the original one (bg == null).
-function releaseSelection(sel, keepFused, bg) {
+// Release after a kept edit: the cell stays fused and keeps the color that is
+// to be committed; the DOM attributes are synced so reopening sees the new values.
+function releaseEdited(sel, text, color) {
+    $(sel.cell).attr('data-color', color).attr('data-text', text);
+    sel.cell.style.backgroundColor = color;
     $(sel.cell).removeAttr('contenteditable').removeClass('sel');
-    if (!keepFused) {
-        unfuseCell(sel.cell); // splits the cell; no background color remains
-    } else if (bg !== null) {
-        sel.cell.style.backgroundColor = bg;
-    } else {
-        sel.cell.style.backgroundColor = sel.origBg || '';
-    }
     sel.wrap.remove();
     activeSelection = null;
 }
 
-// Store the current selection as a pending edit and release the cell.
+// Release after a deletion or an empty edit: unfuse the cell (even a single
+// one) and leave it without background color.
+function releaseDeleted(sel) {
+    $(sel.cell).removeAttr('contenteditable').removeClass('sel');
+    unfuseCell(sel.cell);
+    sel.wrap.remove();
+    activeSelection = null;
+}
+
+// Record the current selection as an operation to commit, then release the cell.
 // If no text was entered (and Delete was not used), nothing is committed.
 function commitSelection() {
     if (!activeSelection) return;
     var sel = activeSelection;
-    var first = sel.cell;
+    var cell = sel.cell;
     // an empty text with the Delete button means "delete the entry" (the
     // backend removes rows whose submitted value is empty)
-    var text = sel.deleted ? '' : $.trim($(first).text());
-    if (!sel.deleted && text === '') {
-        releaseSelection(sel, false, null); // nothing entered: commit nothing, unfuse
-        return;
-    }
+    var text = sel.deleted ? '' : $.trim($(cell).text());
     var color = sel.colorBtn.val() || DEFAULT_EVENT_COLOR;
-    var room = $(first).attr('data-room');
-    // the (possibly fused) cell lists every covered hour in data-dates
-    var dates = String($(first).attr('data-dates')).split(',');
-    pendingEdits.push({ room: room, dates: dates, text: text, color: color });
-    // keep the DOM attributes in sync so reopening the entry sees the new values
-    $(first).attr('data-color', color).attr('data-text', text);
-    if (sel.deleted)
-        releaseSelection(sel, false, null); // deleted: unfuse, no background
+    if (sel.deleted || text !== '') {
+        // the (possibly fused) cell lists every covered hour in data-dates
+        pendingEdits.push({ room: $(cell).attr('data-room'),
+                             dates: String($(cell).attr('data-dates')).split(','),
+                             text: text, color: color });
+    }
+    if (sel.deleted || text === '')
+        releaseDeleted(sel);  // deleted / nothing entered: unfuse, no background
     else
-        releaseSelection(sel, true, color); // edited: stays fused with the committed color
+        releaseEdited(sel, text, color); // edited: stays fused, keeps the color
 }
 
 // Make the given cell directly editable and show the "Couleur" color picker
@@ -131,7 +131,6 @@ function commitSelection() {
 function openSelection(cell) {
     commitSelection();
     var $cell = $(cell);
-    var origBg = cell.style.backgroundColor;
     $cell.attr('contenteditable', 'true').addClass('sel');
     // attr(), not data(): data() would return the value cached at first read
     var color = $cell.attr('data-color') || DEFAULT_EVENT_COLOR;
@@ -151,7 +150,7 @@ function openSelection(cell) {
     $('body').append(wrap);
     // the (possibly fused) cell spans the whole selection vertically
     wrap.css({ top: $cell.offset().top + $cell.outerHeight(), left: $cell.offset().left });
-    activeSelection = { cell: cell, colorBtn: btn, wrap: wrap, deleted: false, origBg: origBg };
+    activeSelection = { cell: cell, colorBtn: btn, wrap: wrap, deleted: false };
     $cell.focus();
 }
 
