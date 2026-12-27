@@ -19,6 +19,11 @@ define("showusers", 8);
 define("showmanage", 9);
 define("selfpasswd", 10);
 
+// Current database schema version. History:
+//   1.0 - original schema (int display widths, MyISAM engines)
+//   1.1 - int display widths removed, tables converted to InnoDB
+define("SCHEMA_VERSION", "1.1");
+
 // POST error constants
 define("NORESULT", -1);
 define("SUCCESS", 0);

@@ -526,10 +526,19 @@ function install()
             ) ENGINE=InnoDB AUTO_INCREMENT=0 DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
     }
     
+    if(!table_exists($prefix . "_schema")) {
+        echo "Création table de version de schéma... ";
+        mysqli_query($sqlConnection, "CREATE TABLE `" . $prefix . "_schema` (
+            `version` varchar(8) NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8") or print(mysqli_error($sqlConnection));
+        mysqli_query($sqlConnection, "INSERT INTO `" . $prefix . "_schema`(`version`) VALUES('" . SCHEMA_VERSION . "')") or print(mysqli_error($sqlConnection));
+    }
+
     $success = (table_exists($prefix . "_users"))
         && (table_exists($prefix . "_rooms"))
         && (table_exists($prefix . "_roomManagers"))
-        && (table_exists($prefix . "_reserv"));
+        && (table_exists($prefix . "_reserv"))
+        && (table_exists($prefix . "_schema"));
         
     if(!$success)
         die("Échec de configuration : " . mysqli_error($sqlConnection));
