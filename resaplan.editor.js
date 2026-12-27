@@ -66,6 +66,26 @@ function fuseCells(cells) {
     return first;
 }
 
+// Column index of a cell in its table, following the HTML table layout
+// algorithm (cells are shifted right by rowspans coming from rows above).
+function trueColumnIndex(cell) {
+    var col = 0, found = false;
+    var occupied = {}; // "row,col" -> true
+    $(cell).closest('table').find('tr').each(function(r) {
+        if (found) return false;
+        col = 0;
+        $(this).children('td,th').each(function() {
+            if (found) return false;
+            while (occupied[r + ',' + col]) col++;
+            if (this === cell) { found = true; return false; }
+            var rs = parseInt($(this).attr('rowspan')) || 1;
+            for (var k = 1; k < rs; k++) occupied[(r + k) + ',' + col] = true;
+            col++;
+        });
+    });
+    return col;
+}
+
 // Split a fused (rowspan > 1) cell back into individual per-hour cells,
 // recreating the covered cells in the rows below. The resulting cells have no
 // background color. Works the same for JS-fused and server-rendered cells.
@@ -79,6 +99,11 @@ function unfuseCell(cell) {
     var dates = String($cell.attr('data-dates')).split(',');
     var room = $cell.attr('data-room');
     var color = $cell.attr('data-color');
+    // True column of the fused cell, computed with the same algorithm the
+    // browser uses to lay out tables (rowspans from rows above shift cells
+    // right). A plain sibling index is wrong when a rowspan covers part of
+    // the cell's own row.
+    var colIndex = trueColumnIndex($cell[0]);
     $cell.removeAttr('rowspan');
     $cell.attr('data-dates', dates[0]);
     var $row = $cell.parent('tr');
@@ -90,7 +115,16 @@ function unfuseCell(cell) {
             .attr('data-room', room)
             .attr('data-text', '')
             .attr('data-color', color);
-        $tr.children('td').first().after($td); // after the hour cell
+        // Insert at the same column index: cells of columns to the left may be
+        // absent from this row because a rowspan from a row above covers them,
+        // so "after the hour cell" would place the new cell too far left and
+        // shift the other cells right.
+        var col = 0, inserted = false;
+        $tr.children('td').each(function() {
+            if (!inserted && col >= colIndex) { $td.insertBefore(this); inserted = true; }
+            col += 1;
+        });
+        if (!inserted) $tr.append($td);
     }
 }
 

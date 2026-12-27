@@ -556,7 +556,7 @@ function editorScript()
 <script>
 var DEFAULT_EVENT_COLOR = <?php echo json_encode(DEFAULT_EVENT_COLOR); ?>;
 </script>
-<script src="resaplan.editor.js"></script>
+<script src="resaplan.editor.js?v=<?php echo filemtime(__DIR__ . '/resaplan.editor.js'); ?>"></script>
 <?php
 }
 
@@ -1201,7 +1201,7 @@ function pageScaffoldBegin()
 $.fn.editable.defaults.mode = 'inline';
 </script>
 
-<link rel="stylesheet" href="resaplan.css">
+<link rel="stylesheet" href="resaplan.css?v=<?php echo filemtime(__DIR__ . '/resaplan.css'); ?>">
 
 <title><?php echo $pageTitle; ?></title>
 
