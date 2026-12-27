@@ -25,8 +25,11 @@ var activeSelection = null; // { cell, colorBtn, wrap, deleted }
 var dragCells = null;       // cells currently highlighted by the drag
 var dragAnchor = null;      // cell where the current drag started
 
-function roomColumnCells(room) {
-    return $('td.editcell[data-room="' + room + '"]').toArray();
+// All editable cells of the same room, within the same table only: the two
+// days of a week-end are rendered as independent tables.
+function roomColumnCells(cell) {
+    var room = $(cell).attr('data-room');
+    return $(cell).closest('table').find('td.editcell[data-room="' + room + '"]').toArray();
 }
 
 // Text of an editable cell, with <br> / </div> (produced by contenteditable
@@ -43,7 +46,7 @@ function expandRun(td) {
     var text = $(td).attr('data-text');
     if (text === '' || text === undefined) return [td];
     var color = $(td).attr('data-color');
-    var cells = roomColumnCells($(td).attr('data-room'));
+    var cells = roomColumnCells(td);
     var i = cells.indexOf(td);
     var lo = i, hi = i;
     while (lo > 0 && $(cells[lo-1]).attr('data-text') == text && $(cells[lo-1]).attr('data-color') == color) lo--;
@@ -230,7 +233,7 @@ $(document).on('mouseenter', 'td.editcell', function() {
     // a drag selection may only span empty cells: a cell that already has an
     // entry never joins the selection
     if ($(this).attr('data-text') !== '') return;
-    var cells = roomColumnCells($(this).attr('data-room'));
+    var cells = roomColumnCells(this);
     var i0 = cells.indexOf(dragAnchor);
     var i1 = cells.indexOf(this);
     if (i0 < 0 || i1 < 0) return;
