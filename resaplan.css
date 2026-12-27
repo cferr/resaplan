@@ -1,0 +1,66 @@
+.printurl {
+    display: none;
+}
+
+@media print {
+.printurl {
+    display: block;
+}
+}
+
+.noprint {
+    display: default;
+}
+
+@media print {
+.noprint {
+    display: none;
+}
+}
+
+/* Explicit solid borders for the schedule tables: the border="1" attribute
+   alone would give cells currentcolor borders, which change with the text
+   color (e.g. white on cell hover) and make shared edges disappear under
+   Bootstrap's border-collapse: collapse. */
+table.schedule td, table.schedule th {
+    border: 1px solid #000;
+}
+
+/* Interactive editor cells (edit mode) */
+td.editcell {
+    cursor: pointer;
+}
+
+td.editcell:hover {
+    background-color: #337ab7 !important;
+    color: #fff;
+}
+
+td.editcell.sel {
+    background-color: #337ab7 !important;
+    color: #fff;
+    outline: 3px solid #337ab7;
+    outline-offset: -3px;
+}
+
+/* Color picker button shown at the bottom of the current selection */
+.color-btn-wrap {
+    position: absolute;
+    z-index: 1050;
+    background: #fff;
+    border: 1px solid #333;
+    padding: 2px;
+}
+
+.color-btn-wrap .color-btn {
+    width: 60px;
+    height: 26px;
+    padding: 1px;
+    border: 1px solid #ccc;
+    background: #fff;
+}
+
+.color-btn-wrap .del-btn {
+    margin-left: 4px;
+    vertical-align: top;
+}
