@@ -48,6 +48,9 @@ function commitSelection() {
         for (var d = 0; d < ds.length; d++) dates.push(ds[d]);
     }
     pendingEdits.push({ room: room, dates: dates, text: text, color: color });
+    // restore the original cell backgrounds (they show the picked color while editing)
+    for (var c = 0; c < activeSelection.cells.length; c++)
+        activeSelection.cells[c].style.backgroundColor = activeSelection.origBg[c];
     $(activeSelection.cells).removeAttr('contenteditable').removeClass('sel');
     activeSelection.wrap.remove();
     activeSelection = null;
@@ -59,9 +62,16 @@ function openSelection(cells) {
     commitSelection();
     var first = $(cells[0]);
     var last = $(cells[cells.length - 1]);
+    // remember the original backgrounds so they can be restored on commit
+    var origBg = [];
+    for (var c = 0; c < cells.length; c++) origBg.push(cells[c].style.backgroundColor);
     $(cells).attr('contenteditable', 'true').addClass('sel');
-    var btn = $('<input type="color" class="color-btn" />')
-                  .val(first.data('color') || DEFAULT_EVENT_COLOR);
+    var color = first.data('color') || DEFAULT_EVENT_COLOR;
+    var btn = $('<input type="color" class="color-btn" />').val(color);
+    var label = $('<label class="color-label">Couleur</label>');
+    // while editing, the cells show the picked color instead of the selection blue
+    $(cells).css('background-color', color);
+    btn.on('input', function() { $(cells).css('background-color', btn.val()); });
     var del = $('<button type="button" class="btn btn-danger btn-xs del-btn">Supprimer</button>');
     del.on('click', function() {
         if (!activeSelection) return;
@@ -69,12 +79,20 @@ function openSelection(cells) {
         activeSelection.deleted = true;
         commitSelection(); // empty text => the entry is deleted on submit
     });
-    var wrap = $('<div class="color-btn-wrap"></div>').append(btn).append(del);
+    var wrap = $('<div class="color-btn-wrap"></div>').append(label).append(btn).append(del);
     $('body').append(wrap);
     wrap.css({ top: last.offset().top + last.outerHeight(), left: first.offset().left });
-    activeSelection = { cells: cells, colorBtn: btn, wrap: wrap, deleted: false };
+    activeSelection = { cells: cells, colorBtn: btn, wrap: wrap, deleted: false, origBg: origBg };
     first.focus();
 }
+
+// Clicking outside the current selection (and outside the button bar) commits it.
+$(document).on('mousedown', function(e) {
+    if (!activeSelection) return;
+    if ($(e.target).closest('td.editcell').length) return;
+    if ($(e.target).closest('.color-btn-wrap').length) return;
+    commitSelection();
+});
 
 $(document).on('mousedown', 'td.editcell', function(e) {
     if (activeSelection && activeSelection.cells.indexOf(this) >= 0)

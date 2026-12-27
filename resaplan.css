@@ -31,13 +31,14 @@ td.editcell {
     cursor: pointer;
 }
 
-td.editcell:hover {
+/* hover blue only applies to cells that are not being edited */
+td.editcell:not([contenteditable="true"]):hover {
     background-color: #337ab7 !important;
     color: #fff;
 }
 
+/* while editing, the cell background is set inline to the picked color */
 td.editcell.sel {
-    background-color: #337ab7 !important;
     color: #fff;
     outline: 3px solid #337ab7;
     outline-offset: -3px;
@@ -50,6 +51,12 @@ td.editcell.sel {
     background: #fff;
     border: 1px solid #333;
     padding: 2px;
+}
+
+.color-btn-wrap .color-label {
+    margin-right: 4px;
+    font-weight: normal;
+    vertical-align: top;
 }
 
 .color-btn-wrap .color-btn {
