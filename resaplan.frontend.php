@@ -1,6 +1,6 @@
 <?php
 //     Résaplan - manage sports buildings on weekends
-//     Copyright (C) 2011-2017 Corentin Ferry
+//     Copyright (C) 2011-2026 Corentin Ferry
 // 
 //     This program is free software: you can redistribute it and/or modify
 //     it under the terms of the GNU General Public License as published by
@@ -20,14 +20,23 @@
 // Nice table for just one day.
 function niceTable($minHour, $maxHour, $day)
 {
-    global $prefix; 
-    global $sqlConnection;
-    
     $rooms = listRooms();
     if($rooms == NULL) {
         noRoomMessage();
         return false;
     }
+    // 12 columns, 1 column for time, 2 per room -> 5 rooms max
+    foreach(array_chunk($rooms, 5) as $roomChunk)
+        niceTableForRooms($minHour, $maxHour, $day, $roomChunk);
+    return true;
+}
+
+// Nice table for one day and a subset of the rooms (at most 5 of them).
+function niceTableForRooms($minHour, $maxHour, $day, $rooms)
+{
+    global $prefix; 
+    global $sqlConnection;
+
     tableHeader($day, $rooms);
     
     $events = array();
@@ -123,24 +132,31 @@ function niceTable($minHour, $maxHour, $day)
     }
 
     endTable();
-    return true;
 }
 
 
 // admin table for a single day
 function editTable($minHour, $maxHour, $day)
 {
-    global $prefix; 
-    global $sqlConnection;
-    global $userInfo;
-    
-    $currentTime = strtotime("now");
-    
     $rooms = listRooms();
     if($rooms == NULL) {
         noRoomMessage();
         return;
     }
+    // Same as niceTable()
+    foreach(array_chunk($rooms, 5) as $roomChunk)
+        editTableForRooms($minHour, $maxHour, $day, $roomChunk);
+}
+
+// admin table for one day and a subset of the rooms (at most 5 of them)
+function editTableForRooms($minHour, $maxHour, $day, $rooms)
+{
+    global $prefix; 
+    global $sqlConnection;
+    global $userInfo;
+
+    $currentTime = strtotime("now");
+
     tableHeader($day, $rooms);
     
     for ($hour = $minHour; $hour <= $maxHour; $hour++)
@@ -522,10 +538,24 @@ function tableHeader($day, $rooms)
     }
 
 ?>
-<div class="col-md-6">
-<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto auto auto; font-size:20px; display: inline-block;">
+<div class="col-md-12">
+<?php
+    $colCount = 2 * count($rooms) + 1;
+?>
+<table cellpadding="0" cellspacing="1" border="1" style="border:1px solid #000000; text-align:center; vertical-align:top; margin: 10px auto 10px 0; font-size:20px; width: <?php echo $colCount * 100 / 12; ?>%; table-layout: fixed;">
+<colgroup>
+<col style="width: <?php echo 100 / $colCount; ?>%" />
+<?php
+    foreach($rooms as $room)
+    {
+?>
+<col style="width: <?php echo 200 / $colCount; ?>%" />
+<?php
+    }
+?>
+</colgroup>
 <tr><td colspan="<?php
-    echo count($rooms) + 1; ?>" ><?php
+    echo $colCount; ?>" ><?php
     echo $disp; ?></td></tr>
 <tr>
 <td><b>Heure</b></td>
@@ -533,7 +563,7 @@ function tableHeader($day, $rooms)
     foreach($rooms as $room)
     {
 ?>
-<th style="width:150px; text-align: center"><b><?php
+<th style="text-align: center"><b><?php
         echo $room->friendlyName; ?></b></th>
 <?php
     }
