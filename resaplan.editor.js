@@ -211,6 +211,10 @@ function openSelection(cell) {
 $(document).on('mousedown', 'td.editcell', function(e) {
     if (activeSelection && activeSelection.cell == this)
         return; // already editing this cell: just place the caret
+    // A pending, uncommitted selection must be committed (or unfused) before
+    // the new drag starts: fusing removes the covered cells from the DOM, and
+    // unfusing afterwards would then operate on a detached cell.
+    commitSelection();
     e.preventDefault();
     dragCells = [this];
     $('td.editcell').removeClass('sel');
