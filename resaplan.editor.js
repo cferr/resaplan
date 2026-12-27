@@ -66,24 +66,45 @@ function fuseCells(cells) {
     return first;
 }
 
-// Column index of a cell in its table, following the HTML table layout
-// algorithm (cells are shifted right by rowspans coming from rows above).
-function trueColumnIndex(cell) {
-    var col = 0, found = false;
+// Column of each cell of a table, following the HTML table layout algorithm
+// (cells are shifted right by rowspans coming from rows above).
+function tableColumnMap(table) {
     var occupied = {}; // "row,col" -> true
-    $(cell).closest('table').find('tr').each(function(r) {
-        if (found) return false;
-        col = 0;
+    var map = new Map();
+    $(table).find('tr').each(function(r) {
+        var col = 0;
         $(this).children('td,th').each(function() {
-            if (found) return false;
             while (occupied[r + ',' + col]) col++;
-            if (this === cell) { found = true; return false; }
+            map.set(this, col);
             var rs = parseInt($(this).attr('rowspan')) || 1;
             for (var k = 1; k < rs; k++) occupied[(r + k) + ',' + col] = true;
             col++;
         });
     });
-    return col;
+    return map;
+}
+
+// Column of a room in its table, from the order of the data-room attributes in
+// the header row (column 0 is the hour column). All rows must respect this
+// order: for each room, either a cell for it sits at its expected position, or
+// an earlier cell's rowspan covers the row.
+function roomColumnIndex($cell) {
+    var room = $cell.attr('data-room');
+    var headerRooms = $cell.closest('table').find('tr').has('th').first()
+        .children('th').map(function() { return $(this).attr('data-room'); }).get();
+    return 1 + headerRooms.indexOf(room);
+}
+
+// Insert $td into $tr at column colIndex (columns of existing cells come from
+// colMap). The cell for colIndex is absent (covered by a rowspan) precisely in
+// the rows we insert into, so we insert before the first cell whose column is
+// greater than colIndex, or append if there is none.
+function insertCellAtColumn($tr, $td, colIndex, colMap) {
+    var inserted = false;
+    $tr.children('td').each(function() {
+        if (!inserted && colMap.get(this) >= colIndex) { $td.insertBefore(this); inserted = true; }
+    });
+    if (!inserted) $tr.append($td);
 }
 
 // Split a fused (rowspan > 1) cell back into individual per-hour cells,
@@ -99,13 +120,11 @@ function unfuseCell(cell) {
     var dates = String($cell.attr('data-dates')).split(',');
     var room = $cell.attr('data-room');
     var color = $cell.attr('data-color');
-    // True column of the fused cell, computed with the same algorithm the
-    // browser uses to lay out tables (rowspans from rows above shift cells
-    // right). A plain sibling index is wrong when a rowspan covers part of
-    // the cell's own row.
-    var colIndex = trueColumnIndex($cell[0]);
     $cell.removeAttr('rowspan');
     $cell.attr('data-dates', dates[0]);
+    var table = $cell.closest('table')[0];
+    var colIndex = roomColumnIndex($cell); // from the header's data-room order
+    var colMap = tableColumnMap(table);    // computed after the rowspan removal
     var $row = $cell.parent('tr');
     for (var i = 1; i < span && i < dates.length; i++) {
         var $tr = $row.nextAll('tr').eq(i - 1);
@@ -115,16 +134,7 @@ function unfuseCell(cell) {
             .attr('data-room', room)
             .attr('data-text', '')
             .attr('data-color', color);
-        // Insert at the same column index: cells of columns to the left may be
-        // absent from this row because a rowspan from a row above covers them,
-        // so "after the hour cell" would place the new cell too far left and
-        // shift the other cells right.
-        var col = 0, inserted = false;
-        $tr.children('td').each(function() {
-            if (!inserted && col >= colIndex) { $td.insertBefore(this); inserted = true; }
-            col += 1;
-        });
-        if (!inserted) $tr.append($td);
+        insertCellAtColumn($tr, $td, colIndex, colMap);
     }
 }
 

@@ -602,7 +602,7 @@ function tableHeader($day, $rooms)
     foreach($rooms as $room)
     {
 ?>
-<th style="text-align: center"><b><?php
+<th data-room="<?php echo $room->roomId; ?>" style="text-align: center"><b><?php
         echo $room->friendlyName; ?></b></th>
 <?php
     }
