@@ -550,17 +550,19 @@ function adminFormEnd()
 // JavaScript for the interactive cell editor (edit mode only).
 // - hovering a cell highlights it in blue (see the CSS rules above);
 // - dragging over several cells of a room column selects the whole range;
-// - on mouse release, a textarea covering the selected rows appears, with a
-//   hex color field below it;
+// - the selected cells become directly editable (contenteditable), and a
+//   color picker button plus a Delete button are displayed at the bottom of
+//   the selection;
 // - clicking an existing entry selects its whole (possibly multi-row) block
-//   and opens the editor on it;
+//   and makes it editable;
 // - the form fields ("{date}_{room}" and "{date}_{room}_color") are only
 //   created when the form is submitted.
 function editorScript()
 {
 ?>
 <script>
-var cellEditors = [];
+var pendingEdits = [];      // committed selections, waiting for submission
+var activeSelection = null; // { cells: [...], colorBtn: jQuery, wrap: jQuery }
 var dragCells = null;
 
 function roomColumnCells(room) {
@@ -579,25 +581,53 @@ function expandRun(td) {
     return cells.slice(lo, hi + 1);
 }
 
-function openEditor(cells) {
-    for (var e = 0; e < cellEditors.length; e++)
-        if (cellEditors[e].cells.indexOf(cells[0]) >= 0) return; // already open
+// Store the current selection as a pending edit and release the cells.
+function commitSelection() {
+    if (!activeSelection) return;
+    var first = activeSelection.cells[0];
+    // an empty text means "delete the entry" (the backend removes rows
+    // whose submitted value is empty)
+    var text = activeSelection.deleted ? '' : $(first).text();
+    var color = activeSelection.colorBtn.val() || '<?php echo DEFAULT_EVENT_COLOR; ?>';
+    var room = $(first).data('room');
+    var dates = [];
+    for (var c = 0; c < activeSelection.cells.length; c++) {
+        // a fused cell covers several hours: data-dates lists them all
+        var ds = String($(activeSelection.cells[c]).data('dates')).split(',');
+        for (var d = 0; d < ds.length; d++) dates.push(ds[d]);
+    }
+    pendingEdits.push({ room: room, dates: dates, text: text, color: color });
+    $(activeSelection.cells).removeAttr('contenteditable').removeClass('sel');
+    activeSelection.wrap.remove();
+    activeSelection = null;
+}
+
+// Make the given cells directly editable and show the color picker button
+// at the bottom of the selection.
+function openSelection(cells) {
+    commitSelection();
     var first = $(cells[0]);
-    var popup = $('<div class="cell-editor"></div>');
-    var ta = $('<textarea class="form-control"></textarea>').val(first.data('text') || '');
-    var color = $('<input type="text" class="form-control color-field" maxlength="7" />')
-                    .val(first.data('color') || '<?php echo DEFAULT_EVENT_COLOR; ?>');
-    popup.append(ta).append(color);
-    $('body').append(popup);
-    var offset = first.offset();
     var last = $(cells[cells.length - 1]);
-    var height = last.offset().top + last.outerHeight() - offset.top;
-    popup.css({ top: offset.top, left: offset.left, width: first.outerWidth() });
-    ta.outerHeight(Math.max(height - 34, 20));
-    cellEditors.push({ cells: cells, popup: popup, ta: ta, color: color });
+    $(cells).attr('contenteditable', 'true').addClass('sel');
+    var btn = $('<input type="color" class="color-btn" />')
+                  .val(first.data('color') || '<?php echo DEFAULT_EVENT_COLOR; ?>');
+    var del = $('<button type="button" class="btn btn-danger btn-xs del-btn">Supprimer</button>');
+    del.on('click', function() {
+        if (!activeSelection) return;
+        $(activeSelection.cells).text(''); // clear the entry visually
+        activeSelection.deleted = true;
+        commitSelection(); // empty text => the entry is deleted on submit
+    });
+    var wrap = $('<div class="color-btn-wrap"></div>').append(btn).append(del);
+    $('body').append(wrap);
+    wrap.css({ top: last.offset().top + last.outerHeight(), left: first.offset().left });
+    activeSelection = { cells: cells, colorBtn: btn, wrap: wrap, deleted: false };
+    first.focus();
 }
 
 $(document).on('mousedown', 'td.editcell', function(e) {
+    if (activeSelection && activeSelection.cells.indexOf(this) >= 0)
+        return; // already editing this selection: just place the caret
     e.preventDefault();
     dragCells = [this];
     $('td.editcell').removeClass('sel');
@@ -625,26 +655,25 @@ $(document).on('mouseup', function() {
         cells = expandRun(cells[0]); // click on an existing entry: edit its whole block
         $(cells).addClass('sel');
     }
-    openEditor(cells);
+    openSelection(cells);
+});
+
+// Enter ends editing instead of inserting a line break.
+$(document).on('keydown', 'td.editcell[contenteditable="true"]', function(e) {
+    if (e.which == 13) { e.preventDefault(); $(this).blur(); }
 });
 
 $('#modif').on('submit', function() {
-    for (var e = 0; e < cellEditors.length; e++) {
-        var ed = cellEditors[e];
-        var text = ed.ta.val();
-        var color = ed.color.val() || '<?php echo DEFAULT_EVENT_COLOR; ?>';
-        for (var c = 0; c < ed.cells.length; c++) {
-            // a fused cell covers several hours: data-dates lists them all
-            var dates = String($(ed.cells[c]).data('dates')).split(',');
-            for (var d = 0; d < dates.length; d++) {
-                var key = dates[d] + '_' + $(ed.cells[c]).data('room');
-                $('<input>').attr({ type: 'hidden', name: key, value: text }).appendTo('#modif');
-                $('<input>').attr({ type: 'hidden', name: key + '_color', value: color }).appendTo('#modif');
-            }
+    commitSelection();
+    for (var e = 0; e < pendingEdits.length; e++) {
+        var ed = pendingEdits[e];
+        for (var d = 0; d < ed.dates.length; d++) {
+            var key = ed.dates[d] + '_' + ed.room;
+            $('<input>').attr({ type: 'hidden', name: key, value: ed.text }).appendTo('#modif');
+            $('<input>').attr({ type: 'hidden', name: key + '_color', value: ed.color }).appendTo('#modif');
         }
-        ed.popup.remove();
     }
-    cellEditors = [];
+    pendingEdits = [];
 });
 </script>
 <?php
@@ -1337,7 +1366,8 @@ td.editcell.sel {
     outline-offset: -3px;
 }
 
-.cell-editor {
+/* Color picker button shown at the bottom of the current selection */
+.color-btn-wrap {
     position: absolute;
     z-index: 1050;
     background: #fff;
@@ -1345,13 +1375,17 @@ td.editcell.sel {
     padding: 2px;
 }
 
-.cell-editor textarea {
-    resize: none;
+.color-btn-wrap .color-btn {
+    width: 60px;
+    height: 26px;
+    padding: 1px;
+    border: 1px solid #ccc;
+    background: #fff;
 }
 
-.cell-editor .color-field {
-    width: 90px;
-    margin-top: 2px;
+.color-btn-wrap .del-btn {
+    margin-left: 4px;
+    vertical-align: top;
 }
 
 </style>
