@@ -7,7 +7,7 @@ Logiciel de gestion de salles et installations sportives sur les week-ends
 Pour installer Résaplan, vous devez disposer de :
 
  - Un navigateur internet en état de marche,
- - PHP 5,
+ - PHP 8.4,
  - MySQL
 
 Téléchargez Résaplan puis modifiez le fichier resaplan.conf.php, en particulier 
@@ -29,4 +29,8 @@ Vous devrez ensuite modifier le fichier de configuration de Résaplan pour enlev
 la variable *perform_install_new_db*. Vous devriez alors pouvoir entrer dans
 l'interface d'administration de Résaplan.
 
+### Mise à jour des schémas de base de données
 
+Si vous avez une installation existante de Résaplan et la mettez à jour,
+exécutez une fois le script `resaplan.migrate.php` pour mettre à jour le schéma
+de base de données, avant de l'utiliser.
